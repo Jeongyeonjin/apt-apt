@@ -139,11 +139,15 @@ class Database:
 
     def month_prices(self, ym):
         """해당 월의 거래 (계약 해제 제외)."""
-        start = f"{ym}-01"
-        y, m = map(int, ym.split("-"))
+        return self.range_prices(ym, ym)
+
+    def range_prices(self, start_ym, end_ym):
+        """start_ym 첫날 ~ end_ym 말일의 거래 (계약 해제 제외)."""
+        start = f"{start_ym}-01"
+        y, m = map(int, end_ym.split("-"))
         end = f"{y + (m == 12):04d}-{m % 12 + 1:02d}-01"
         return self.query(
-            "SELECT sgg_cd, umd_nm, apt_nm, price_per_pyeong FROM deals "
+            "SELECT deal_date, sgg_cd, umd_nm, apt_nm, price_per_pyeong FROM deals "
             "WHERE deal_date >= ? AND deal_date < ? "
             "AND (cdeal_type IS NULL OR cdeal_type <> 'O')",
             (start, end))
@@ -154,7 +158,16 @@ class Database:
         한 단지에서 여러 건(예: 일괄 매각 수백 건)이 거래돼도 단지 평균 하나로 들어간다.
         단지는 (자치구, 법정동, 단지명)으로 식별한다. 기존 2011~2019 데이터엔 단지 코드가 없어서.
         """
-        df = self.month_prices(ym)
+        return self.range_complexes(ym, ym)
+
+    def range_complexes(self, start_ym, end_ym, months=None):
+        """기간 안 단지별 평균 평당가격. 여러 달 거래된 단지도 기간 평균 하나 (분석 단위 = 단지).
+
+        months를 주면 그 달('YYYY-MM') 거래만 쓴다 (창 가운데 빠진 달을 실제로 빼기 위해).
+        """
+        df = self.range_prices(start_ym, end_ym)
+        if months is not None:
+            df = df[df["deal_date"].astype(str).str[:7].isin(set(months))]
         if df.empty:
             return df.assign(n_deals=[])
         return (df.groupby(["sgg_cd", "umd_nm", "apt_nm"], as_index=False)

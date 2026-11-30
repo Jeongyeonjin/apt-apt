@@ -30,7 +30,7 @@ def main():
     print(f"꼬리 = 상위 {100 - config.TAIL_PCT:g}%, OLS 구간 {config.TAIL_BINS}개, 반복 {REPEAT}회\n")
     print("| 실제 α | 전체 표본 | 꼬리 표본 | OLS 평균 (표준편차) | MLE 평균 (표준편차) |")
     print("|---|---|---|---|---|")
-    for n in (1000, 5000):
+    for n in (1000, 2000, 5000):  # 꼬리 50·100·250개. 서울 한 달은 단지 약 2,000개 → 꼬리 약 100개
         for alpha in (2.5, 3.0, 4.0):
             r = np.array([one_run(rng, alpha, n) for _ in range(REPEAT)])
             o, m = r[:, 0], r[:, 1]

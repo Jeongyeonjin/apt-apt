@@ -4,3 +4,5 @@ legacy_data/*
 *.db
 __pycache__/
 logs/
+.superpowers/
+analysis/complex_month.csv

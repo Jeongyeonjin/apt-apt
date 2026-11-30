@@ -11,6 +11,7 @@
     * pl_alpha  (비교용): 최대우도추정(MLE). OLS의 편향을 확인하는 용도
 - 꼬리 비교 검정: 꼬리에서 power-law vs 잘린 log-normal 로그우도비 R, Vuong p값
 - 지니계수 (전체)
+- 정책 전후 비교: window_summary / compare_windows (창 하나 = 기간 안 단지별 평균, 피팅은 fit_sample 그대로)
 
 피팅은 서울 전체만 한다. 자치구는 한 달 거래 단지가 수십 곳이라 분포 모양을 판단하기엔 표본이 적어서,
 단지 수·지니계수·상위 5% 경계만 저장하고 대시보드에서는 히스토그램만 보여준다.
@@ -19,6 +20,7 @@ import warnings
 from datetime import datetime, timezone
 
 import numpy as np
+import pandas as pd
 from scipy import optimize, special, stats
 
 from . import config
@@ -171,6 +173,81 @@ def describe_sample(x):
         row["gini"] = gini(x)
         row["pl_xmin"] = tail_threshold(x)
     return row
+
+
+# ---------- 정책 전후 창 비교 ----------
+COMPARE_ROWS = [
+    ("n", "단지 수"), ("pl_n_tail", "꼬리 단지 수"),
+    ("pl_alpha", "α (MLE)"), ("pl_alpha_se", "α 표준오차"), ("ols_alpha", "α (OLS, 참고)"),
+    ("ln_sigma", "몸통 σ"), ("gini", "지니계수"), ("pl_xmin", "상위 5% 경계"),
+    ("xmin_ratio", "경계/중위가격"), ("top_share", "상위 5% 가격 비중"),
+]
+
+
+def window_summary(x):
+    """fit_sample + 중위가격, 경계/중위 배율, 상위 5% 단지의 가격 합 비중."""
+    x = np.asarray(x, float)
+    x = x[np.isfinite(x) & (x > 0)]
+    row = fit_sample(x)
+    if "pl_xmin" in row:
+        med = float(np.median(x))
+        row["median"] = med
+        row["xmin_ratio"] = row["pl_xmin"] / med
+        row["top_share"] = float(x[x >= row["pl_xmin"]].sum() / x.sum())
+    return row
+
+
+def compare_windows(before, after):
+    """이전·이후 창 지표 표. index = 한글 라벨, columns = 이전, 이후, 차이(이후 − 이전)."""
+    b, a = window_summary(before), window_summary(after)
+    val = lambda r, k: np.nan if r.get(k) is None else float(r[k])
+    t = pd.DataFrame({"이전": [val(b, k) for k, _ in COMPARE_ROWS],
+                      "이후": [val(a, k) for k, _ in COMPARE_ROWS]},
+                     index=[label for _, label in COMPARE_ROWS])
+    t["차이"] = t["이후"] - t["이전"]
+    return t
+
+
+def decompose_log_variance(df):
+    """단지별 log 평당가격 분산 = 구 간 + 구 안 동 간 + 동 안 단지 간 (모분산, 단지마다 가중치 1).
+
+    df: sgg_cd, umd_nm, price_per_pyeong 열. 비어 있으면 빈 dict.
+    """
+    d = df[np.isfinite(df["price_per_pyeong"]) & (df["price_per_pyeong"] > 0)]
+    if d.empty:
+        return {}
+    l = np.log(d["price_per_pyeong"].to_numpy(float))
+    keys = d["sgg_cd"].astype(str).to_numpy(), d["umd_nm"].astype(str).to_numpy()
+    s = pd.Series(l)
+    gu = s.groupby(keys[0]).transform("mean").to_numpy()
+    dong = s.groupby([keys[0], keys[1]]).transform("mean").to_numpy()
+    total = float(np.mean((l - l.mean()) ** 2))
+    return dict(total=total,
+                between_gu=float(np.mean((gu - l.mean()) ** 2)),
+                between_dong=float(np.mean((dong - gu) ** 2)),
+                within_dong=float(np.mean((l - dong) ** 2)))
+
+
+DECOMP_ROWS = [
+    ("total", "log 분산 (전체)"), ("between_gu", "구 간 분산"), ("between_dong", "동 간 분산"),
+    ("within_dong", "단지 간 분산"),
+    ("share_gu", "구 간 비중"), ("share_dong", "동 간 비중"), ("share_complex", "단지 간 비중"),
+]
+
+
+def compare_decomposition(before_df, after_df):
+    """분산 분해 전후 표. index = 한글 라벨, columns = 이전, 이후, 차이(이후 − 이전)."""
+    def rows(df):
+        r = decompose_log_variance(df)
+        if r.get("total"):
+            r.update(share_gu=r["between_gu"] / r["total"], share_dong=r["between_dong"] / r["total"],
+                     share_complex=r["within_dong"] / r["total"])
+        return [r.get(k, np.nan) for k, _ in DECOMP_ROWS]
+
+    t = pd.DataFrame({"이전": rows(before_df), "이후": rows(after_df)},
+                     index=[label for _, label in DECOMP_ROWS], dtype=float)
+    t["차이"] = t["이후"] - t["이전"]
+    return t
 
 
 def fit_month(db, ym):

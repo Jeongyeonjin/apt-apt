@@ -13,11 +13,16 @@ import importlib
 import apt_pipeline.config
 import apt_pipeline.db
 import apt_pipeline.fitting
+import apt_pipeline.policies
 import apt_pipeline.records
 
 # src 코드를 고쳐도 컨테이너 재시작 없이 새로고침만으로 반영되도록 매번 다시 읽는다
-for _m in (apt_pipeline.config, apt_pipeline.records, apt_pipeline.db, apt_pipeline.fitting):
+for _m in (apt_pipeline.config, apt_pipeline.records, apt_pipeline.db, apt_pipeline.fitting,
+           apt_pipeline.policies):
     importlib.reload(_m)
+
+import policy_view  # noqa: E402  (dashboard/policy_view.py)
+importlib.reload(policy_view)
 
 from apt_pipeline import config, fitting  # noqa: E402
 from apt_pipeline.db import Database  # noqa: E402
@@ -177,10 +182,12 @@ if region != config.SEOUL:
     fig = line_fig("지니계수 추이", "Gini")
     fig.add_scatter(x=ft["ym"], y=ft["gini"], mode="lines+markers", line=dict(color=C_PL, width=2),
                     marker=dict(size=7), showlegend=False)
+    policy_view.add_policy_lines(fig, ft["ym"])
     a1.plotly_chart(fig, use_container_width=True, theme="streamlit")
     fig = line_fig("거래된 단지 수 추이", "단지 수")
     fig.add_scatter(x=ft["ym"], y=ft["n"], mode="lines+markers", line=dict(color=C_LN, width=2),
                     marker=dict(size=7), showlegend=False)
+    policy_view.add_policy_lines(fig, ft["ym"])
     a2.plotly_chart(fig, use_container_width=True, theme="streamlit")
     st.stop()
 
@@ -257,17 +264,20 @@ a1, a2 = st.columns(2)
 fig = line_fig("꼬리 지수 α 추이", "α")
 fig.add_scatter(x=ft["ym"], y=ft["ols_alpha"], name="α (OLS)", mode="lines+markers",
                 line=dict(color=C_PL, width=2), marker=dict(size=8), showlegend=False)
+policy_view.add_policy_lines(fig, ft["ym"])
 a1.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 fig = line_fig("몸통 σ 추이 (가격 퍼짐 정도)", "σ")
 fig.add_scatter(x=ft["ym"], y=ft["ln_sigma"], name="σ", mode="lines+markers",
                 line=dict(color=C_LN, width=2), marker=dict(size=8), showlegend=False)
+policy_view.add_policy_lines(fig, ft["ym"])
 a2.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 b1, b2 = st.columns(2)
 fig = line_fig("지니계수 추이", "Gini")
 fig.add_scatter(x=ft["ym"], y=ft["gini"], name="Gini", mode="lines+markers",
                 line=dict(color=C_PL, width=2), marker=dict(size=8), showlegend=False)
+policy_view.add_policy_lines(fig, ft["ym"])
 b1.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
 sig = ft["lr_p"] < 0.1
@@ -276,7 +286,10 @@ fig = line_fig("꼬리 비교 R (위: power-law 우세, 아래: log-normal 우�
 fig.add_bar(x=ft["ym"], y=ft["lr_r"], marker_color=colors, showlegend=False,
             customdata=ft["lr_p"], hovertemplate="%{x}<br>R=%{y:.2f}<br>p=%{customdata:.3f}<extra></extra>")
 fig.add_hline(y=0, line=dict(color=C_DATA, width=1))
+policy_view.add_policy_lines(fig, ft["ym"])
 b2.plotly_chart(fig, use_container_width=True, theme="streamlit")
+
+policy_view.render(get_db(), f.loc[f["n"] >= config.MIN_SAMPLE, "ym"].tolist(), style_loglog)
 
 with st.expander("파라미터 표"):
     st.dataframe(f.drop(columns=["region"]).set_index("ym").iloc[::-1],

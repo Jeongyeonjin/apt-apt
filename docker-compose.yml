@@ -4,6 +4,7 @@
 #   API 문서 : http://localhost:8000/docs
 services:
   postgres:
+    restart: unless-stopped   # Docker가 켜지면 자동으로 다시 올라옴 (PC 재부팅 후 수집 멈춤 방지)
     image: postgres:16
     environment:
       POSTGRES_USER: airflow
@@ -20,6 +21,7 @@ services:
       retries: 10
 
   airflow:
+    restart: unless-stopped   # Docker가 켜지면 자동으로 다시 올라옴 (PC 재부팅 후 수집 멈춤 방지)
     build:
       context: .
       dockerfile: docker/airflow.Dockerfile
@@ -40,11 +42,13 @@ services:
       - ./dags:/opt/airflow/dags
       - ./src:/opt/airflow/src
       - ./legacy_data:/opt/airflow/legacy_data:ro
+      - ./analysis:/opt/airflow/analysis   # 대조 결과(legacy_vs_api.csv) 저장
     ports:
       - "8080:8080"
     command: standalone
 
   dashboard:
+    restart: unless-stopped   # Docker가 켜지면 자동으로 다시 올라옴 (PC 재부팅 후 수집 멈춤 방지)
     build:
       context: .
       dockerfile: docker/dashboard.Dockerfile
@@ -64,6 +68,7 @@ services:
       - "8501:8501"
 
   api:
+    restart: unless-stopped   # Docker가 켜지면 자동으로 다시 올라옴 (PC 재부팅 후 수집 멈춤 방지)
     build:
       context: .
       dockerfile: docker/api.Dockerfile

@@ -7,11 +7,13 @@ import os
 import tempfile
 
 import numpy as np
+import pandas as pd
 
-from apt_pipeline import config, jobs
+from apt_pipeline import config, jobs, policies
 from apt_pipeline.api import ApiError, parse_items
 from apt_pipeline.db import Database
-from apt_pipeline.fitting import fit_sample, histogram_mids, ols_powerlaw
+from apt_pipeline.fitting import (compare_decomposition, compare_windows, decompose_log_variance, fit_sample,
+                                  histogram_mids, ols_powerlaw, window_summary)
 from apt_pipeline.legacy_loader import LEGACY_COLUMNS, read_legacy_csv
 from apt_pipeline.records import assign_ids
 
@@ -213,9 +215,199 @@ def test_service_queries():
         raise AssertionError
 
 
+def test_compare_legacy_flags_truncation():
+    from apt_pipeline import compare_legacy
+    d = tempfile.mkdtemp()
+    rows = []
+    # 노원 999건(잘림) · 강남 3건(일치) · 송파 2건(API 없음), 날짜 칸은 10일 구간 형식
+    for sgg, n in [("11350", 999), ("11680", 3), ("11710", 2)]:
+        for _ in range(n):
+            r = {c: "" for c in LEGACY_COLUMNS}
+            r.update({"거래금액": "50,000", "년": "2016", "월": "6", "일": "1~10",
+                      "법정동시군구코드": sgg, "전용면적": "84.9"})
+            rows.append([r[c] for c in LEGACY_COLUMNS])
+    with open(os.path.join(d, "201606.csv"), "w", encoding="cp949", newline="") as f:
+        csv.writer(f).writerows(rows)
+
+    db = temp_db()
+    recs = [item("50,000", str(i % 28 + 1), apt=f"단지{i}").replace("<dealMonth>1<", "<dealMonth>6<")
+            .replace("<dealYear>2025<", "<dealYear>2016<") for i in range(1200)]
+    nowon = parse_items(response(recs))[0]
+    for r in nowon:
+        r["sgg_cd"] = "11350"
+    gangnam = parse_items(response(recs[:3]))[0]
+    db.upsert_deals(assign_ids(nowon) + assign_ids(gangnam))
+
+    out = compare_legacy.main(d, os.path.join(d, "out.csv"), db=db).set_index("sgg_cd")
+    assert out.loc["11350", "status"] == "CSV 잘림" and out.loc["11350", "api_n"] == 1200
+    assert out.loc["11680", "status"] == "일치"
+    assert out.loc["11710", "status"] == "API 없음"
+
+
 def test_month_add():
     assert jobs.month_add("2025-01", -1) == "2024-12"
     assert jobs.month_add("2024-12", 1) == "2025-01"
+
+
+def _p(date, targets=()):
+    return policies.Policy("t", "테스트", date, "대출", targets)
+
+
+def test_policy_window_excludes_policy_month():
+    before, after = policies.windows(_p("2019-12-16"), 6)
+    assert before == ["2019-06", "2019-07", "2019-08", "2019-09", "2019-10", "2019-11"]
+    assert after == ["2020-01", "2020-02", "2020-03", "2020-04", "2020-05", "2020-06"]
+
+
+def test_policy_window_after_not_clipped():
+    # 창 계산 자체는 자르지 않는다. 잘라내기는 화면에서 available 월과 교집합으로
+    _, after = policies.windows(_p("2025-10-15"), 12)
+    assert after[0] == "2025-11" and after[-1] == "2026-10" and len(after) == 12
+
+
+def test_in_target_dong_level():
+    df = pd.DataFrame({"sgg_cd": ["11680", "11680", "11200", "11200"],
+                       "umd_nm": ["대치동", "역삼동", "성수동1가", "성수동"]})
+    p = _p("2021-04-27", (("11680", "대치동"), ("11200", "성수동1가")))
+    assert policies.in_target(df, p).tolist() == [True, False, True, False]
+    p2 = _p("2025-03-24", ("11680",))
+    assert policies.in_target(df, p2).tolist() == [True, True, False, False]
+
+
+def test_in_target_all_seoul():
+    df = pd.DataFrame({"sgg_cd": ["11680", "11350"], "umd_nm": ["대치동", "상계동"]})
+    assert policies.in_target(df, _p("2025-10-20")).all()
+
+
+def test_overlapping_policies():
+    p = next(p for p in policies.POLICIES if p.id == "loan_2025_06")
+    ids = {q.id for q in policies.overlapping(p, 12)}
+    assert {"lhz_2025_03", "loan_2025_10", "lhz_2025_10"} <= ids and "loan_2025_06" not in ids
+    assert "loan_2019_12" not in ids
+
+
+def test_policy_list_valid():
+    codes = set(config.SEOUL_GU)
+    for p in policies.POLICIES:
+        assert p.kind in ("대출", "토허제")
+        for t in p.targets:
+            assert (t if isinstance(t, str) else t[0]) in codes
+    assert [p.date for p in policies.POLICIES] == sorted(p.date for p in policies.POLICIES)
+
+
+def test_range_complexes_one_value_per_complex():
+    db = temp_db()
+    recs = []
+    for month, amt in [("1", "100,000"), ("2", "200,000"), ("3", "900,000")]:
+        recs += parse_items(response([item(amt, "5")]).replace("<dealMonth>1<", f"<dealMonth>{month}<"))[0]
+    cancelled = parse_items(response([item("500,000", "6", cdeal="O")])
+                            .replace("<dealMonth>1<", "<dealMonth>2<"))[0]
+    db.upsert_deals(assign_ids(recs) + assign_ids(cancelled))
+    df = db.range_complexes("2025-01", "2025-02")
+    assert len(df) == 1 and df["n_deals"].item() == 2           # 3월·해제 건 제외, 단지 하나
+    expect = (100000 + 200000) / 2 / (84.97 / config.PYEONG)
+    assert abs(df["price_per_pyeong"].item() - expect) < 0.01
+    assert len(db.month_complexes("2025-03")) == 1              # 기존 함수 동작 유지
+
+
+def _sample(alpha, n=4000, seed=0):
+    rng = np.random.default_rng(seed)
+    body = rng.lognormal(np.log(3000), 0.4, n)
+    cut = np.percentile(body, 95)
+    tail = cut * (1 - rng.random(n // 19)) ** (-1 / (alpha - 1))
+    return np.r_[body[body < cut], tail]
+
+
+def test_compare_windows_detects_thinner_tail():
+    t = compare_windows(_sample(2.5), _sample(4.0, seed=1))
+    assert list(t.columns) == ["이전", "이후", "차이"]
+    assert t.loc["α (MLE)", "차이"] > 0                  # 꼬리가 얇아지면 α 증가
+    assert t.loc["상위 5% 가격 비중", "차이"] < 0
+
+
+def test_window_summary_ratio_and_share():
+    s = window_summary(_sample(3.0))
+    assert abs(s["xmin_ratio"] - s["pl_xmin"] / s["median"]) < 1e-9
+    assert 0.05 < s["top_share"] < 1
+
+
+def test_compare_windows_empty_side():
+    t = compare_windows(np.array([]), _sample(3.0))
+    assert t.loc["단지 수", "이전"] == 0 and np.isnan(t.loc["α (MLE)", "이전"])
+    assert np.isnan(t.loc["α (MLE)", "차이"])
+
+
+def test_range_complexes_only_listed_months():
+    db = temp_db()
+    recs = []
+    for month, amt in [("1", "100,000"), ("2", "900,000"), ("3", "300,000")]:
+        recs += parse_items(response([item(amt, "5")]).replace("<dealMonth>1<", f"<dealMonth>{month}<"))[0]
+    db.upsert_deals(assign_ids(recs))
+    df = db.range_complexes("2025-01", "2025-03", months=["2025-01", "2025-03"])   # 2월은 창에서 빠진 달
+    assert df["n_deals"].item() == 2
+    expect = (100000 + 300000) / 2 / (84.97 / config.PYEONG)
+    assert abs(df["price_per_pyeong"].item() - expect) < 0.01
+
+
+def test_effective_windows_drops_missing_months():
+    p = _p("2019-12-16")
+    avail = ["2019-06", "2019-07", "2019-09", "2019-10", "2019-11", "2020-01", "2020-02"]
+    wb, wa = policies.effective_windows(p, 6, avail)
+    assert wb == ["2019-06", "2019-07", "2019-09", "2019-10", "2019-11"]   # 가운데 2019-08 빠짐
+    assert wa == ["2020-01", "2020-02"]
+
+
+def test_unmatched_targets_reported():
+    df = pd.DataFrame({"sgg_cd": ["11680", "11200"], "umd_nm": ["대치동", "성수동1가"]})
+    p = _p("2021-04-27", (("11680", "대치동"), ("11200", "성수동"), "11650"))
+    assert policies.unmatched_targets(df, p) == [("11200", "성수동"), "11650"]
+    assert policies.unmatched_targets(df, _p("2025-10-20")) == []
+
+
+def test_complete_months_drops_current_month():
+    assert policies.complete_months(["2026-09", "2026-10", "2026-11"], "2026-11") == ["2026-09", "2026-10"]
+
+
+def test_effective_windows_balanced_lengths():
+    p = _p("2026-05-10")
+    avail = policies.month_range("2025-01", "2026-07")              # 이후 창은 2개월만 있음
+    wb, wa = policies.effective_windows(p, 6, avail, balance=True)
+    assert wa == ["2026-06", "2026-07"]
+    assert wb == ["2026-03", "2026-04"]                              # 시행 직전 2개월로 맞춤
+    wb, wa = policies.effective_windows(p, 6, avail)                 # 기본: 맞추지 않음
+    assert len(wb) == 6 and len(wa) == 2
+
+
+def test_policies_by_month_groups_same_month():
+    g = policies.by_month("2025-01", "2025-12")
+    assert [q.id for q in g["2025-10"]] == ["loan_2025_10", "lhz_2025_10"]
+    assert list(g) == ["2025-03", "2025-06", "2025-10"]
+
+
+def test_decompose_log_variance_sums_to_total():
+    rng = np.random.default_rng(3)
+    rows = []
+    for g, gmu in (("11680", 8.6), ("11350", 7.6)):
+        for dong, dmu in (("A동", 0.1), ("B동", -0.1)):
+            for v in rng.normal(gmu + dmu, 0.2, 200):
+                rows.append((g, dong, np.exp(v)))
+    df = pd.DataFrame(rows, columns=["sgg_cd", "umd_nm", "price_per_pyeong"])
+    r = decompose_log_variance(df)
+    l = np.log(df["price_per_pyeong"])
+    assert abs(r["total"] - l.var(ddof=0)) < 1e-12
+    assert abs(r["total"] - (r["between_gu"] + r["between_dong"] + r["within_dong"])) < 1e-12
+    assert abs(r["between_gu"] - 0.25) < 0.02            # 구 평균 차이 1.0 → 분산 0.25
+    assert abs(r["between_dong"] - 0.01) < 0.005          # 동 평균 ±0.1 → 0.01
+    assert abs(r["within_dong"] - 0.04) < 0.008           # 단지 σ 0.2 → 0.04
+
+
+def test_compare_decomposition_rows():
+    a = pd.DataFrame({"sgg_cd": ["1", "1", "2", "2"], "umd_nm": ["a", "b", "c", "c"],
+                      "price_per_pyeong": [100.0, 100.0, 400.0, 400.0]})
+    t = compare_decomposition(a, a.iloc[:0])
+    assert list(t.columns) == ["이전", "이후", "차이"]
+    assert abs(t.loc["구 간 비중", "이전"] - 1.0) < 1e-12
+    assert np.isnan(t.loc["log 분산 (전체)", "이후"]) and np.isnan(t.loc["log 분산 (전체)", "차이"])
 
 
 if __name__ == "__main__":
