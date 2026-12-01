@@ -225,6 +225,28 @@ def plot_2019style(x, ym, out):
     fig.savefig(f"{out}/{tag}_tail_2019style.png", dpi=110)
     plt.close(fig)
 
+    # 2019년 초안에 적힌 방법대로 누적분포 1 − F(p)에 직선(OLS)을 맞춘 그림
+    xs = np.sort(x)
+    cc = (n - np.arange(n)) / n
+    mm = (xs >= q95) & (xs <= q997)
+    lx, ly = np.log10(xs[mm]), np.log10(cc[mm])
+    co = np.polyfit(lx, ly, 1)
+    r2 = 1 - ((ly - np.polyval(co, lx)) ** 2).sum() / ((ly - ly.mean()) ** 2).sum()
+    fig, ax = plt.subplots(figsize=(6.4, 4.8))
+    ax.loglog(xs[mm], cc[mm], "o", mfc="none", mec="blue", ms=6, label="data")
+    g = np.geomspace(xs[mm].min(), xs[mm].max(), 50)
+    ax.loglog(g, 10 ** np.polyval(co, np.log10(g)), "--", color="red", lw=1.8,
+              label=f"alpha = {-co[0]:.4f}\n R$^2$ = {r2:.4f}")
+    ax.set_xlim(q95 * .85, q997 * 1.2)
+    ax.set_ylim(cc[mm].min() / 2, cc[mm].max() * 2)
+    ax.set_title(f"{tag} Power law tail Fitting 95 percent (CDF)", fontsize=13)
+    ax.set_xlabel("$p$", fontsize=20)
+    ax.set_ylabel("$1-F(p)$", fontsize=16)
+    ax.legend(loc="upper right")
+    fig.tight_layout()
+    fig.savefig(f"{out}/{tag}_tail_cdf_2019style.png", dpi=110)
+    plt.close(fig)
+
 
 def main(csv, out="analysis/best_month_fit"):
     os.makedirs(out, exist_ok=True)
