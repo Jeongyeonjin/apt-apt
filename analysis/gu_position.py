@@ -53,10 +53,10 @@ def plot(r, out, y0=2011, y1=2025):
             lab.set_fontweight("bold")
             lab.set_color("#0f172a")
     ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:+.0f}%" if v else "서울 평균"))
-    ax.set_xlabel("구 평균 평당가격이 서울 평균보다 높은(낮은) 정도", fontsize=10)
+    ax.set_xlabel("그해 서울 평균 대비 구 평균 평당가격", fontsize=10)
     ax.plot([], [], "o", mfc="white", mec="#94a3b8", label=f"{y0}년")
-    ax.plot([], [], "o", color="#e34948", label=f"{y1}년 (더 위로)")
-    ax.plot([], [], "o", color="#2a78d6", label=f"{y1}년 (더 아래로)")
+    ax.plot([], [], "o", color="#e34948", label=f"{y1}년 ({y0}년보다 상대적으로 비싸짐)")
+    ax.plot([], [], "o", color="#2a78d6", label=f"{y1}년 ({y0}년보다 상대적으로 싸짐)")
     ax.legend(frameon=False, fontsize=9.5, loc="lower right")
     ax.grid(axis="x", color="#f1f5f9")
     ax.set_axisbelow(True)
@@ -64,7 +64,7 @@ def plot(r, out, y0=2011, y1=2025):
         ax.spines[sp].set_visible(False)
     ax.tick_params(axis="y", length=0)
     fig.tight_layout()
-    fig.savefig(f"{out}/gu_position_{y0}_{y1}.png", dpi=150)
+    fig.savefig(f"{out}/gu_vs_seoul_{y0}_{y1}.png", dpi=150)
     plt.close(fig)
 
 

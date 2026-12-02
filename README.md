@@ -420,7 +420,7 @@ python analysis/three_markets.py analysis/complex_month.csv analysis/three_marke
 자치구마다 단지 평당가격 평균이 서울 평균(25개 구 평균)보다 얼마나 높은지(낮은지)를 2011년과 2025년으로 비교했다
 ([analysis/gu_position.py](analysis/gu_position.py), 입력은 분산 분해의 구별 평균 log 가격).
 
-![구별 위치 2011 대 2025](analysis/gu_position/gu_position_2011_2025.png)
+![구별 위치 2011 대 2025](analysis/gu_position/gu_vs_seoul_2011_2025.png)
 
 | 구 | 2011년 | 2025년 |
 |---|---|---|
