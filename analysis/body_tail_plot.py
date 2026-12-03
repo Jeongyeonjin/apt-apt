@@ -214,8 +214,6 @@ def tail_trend():
         ax.plot(yrs, v, "-", color=C_LN, lw=2)
         ax.plot(yrs[~rec], v[~rec], "o", color=C_LN, ms=5)
         ax.plot(yrs[rec], v[rec], "o", color=C_LN, ms=7, mec="white", mew=1.2)
-        ax.axvspan(2021.5, 2025.5, color="#e8effd", lw=0, zorder=0)
-        ax.text(2023.5, lim[0] + (lim[1] - lim[0]) * .03, "2022~2025", ha="center", va="bottom", fontsize=9, color=INK2)
         for i in (0, len(yrs) - 1):
             ax.annotate(fmt.format(v[i]), (yrs[i], v[i]), textcoords="offset points",
                         xytext=(0, 9 if ax is a2 else -16), ha="center", fontsize=9.5, fontweight="bold", color=INK)
