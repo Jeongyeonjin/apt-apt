@@ -232,3 +232,44 @@ def test_run_order_shuffled_after_first():
     assert sorted(it["id"] for it in second) == sorted(it["id"] for it in items)
     assert [it["id"] for it in second] != [it["id"] for it in items] != [it["id"] for it in third]
     assert run_eval.order_for_run(items, 2) == second                 # 다시 돌려도 같은 순서 (재현 가능)
+
+
+def test_dotted_year_month_is_not_a_value():
+    # 평가 P07·P10: 기간을 '2024.10~2025.9'처럼 점으로 쓴 맞는 답이 날짜를 지어낸 숫자로 잡혔음
+    from apt_pipeline import numbers
+    assert numbers.extract_numbers("2024.10~2025.9 기간 중위가격은 3,382만원/평") == [3382.0]
+    assert numbers.extract_numbers("12개월 (2018.12~2019.11) 서울 몸통 σ는 0.4359") == [0.4359]
+    assert numbers.extract_numbers("약 8155.1 만원/평") == [8155.1]          # 19xx·20xx로 시작 안 하는 값은 그대로
+
+
+def test_holdout_lookup_questions_are_new():
+    # 단순 조회를 고칠 때 본 50문항과 겹치지 않는 처음 보는 문항 (지시문을 그 문항에 맞춘 효과를 걸러 보려고)
+    import build_questions as bq
+
+    class FakeApi:
+        def pct(self, region, period, p):
+            return 1000.0 + p
+
+        def fit(self, region, ym, key):
+            return 0.5
+
+    rows = bq.build(FakeApi(), "2026-12", which="holdout")
+    main_qs = {r["question"] for r in bq.build(_FullFakeApi(), "2026-12")}
+    assert len(rows) == 15 and all(r["type"] == "lookup" and r["id"].startswith("H") for r in rows)
+    assert not main_qs & {r["question"] for r in rows}
+    assert {t for r in rows for t in r["tools"]} == {"get_percentiles", "get_fit"}
+    assert all(r["expected"] for r in rows)
+
+
+class _FullFakeApi:
+    def pct(self, region, period, p):
+        return 1000.0
+
+    def fit(self, region, ym, key):
+        return 0.5
+
+    def window(self, policy_id, months, row):
+        return 1.0, 2.0
+
+    def get(self, path, params=None):
+        return []

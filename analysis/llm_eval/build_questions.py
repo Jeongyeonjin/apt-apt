@@ -130,8 +130,32 @@ REFUSE = [
 ]
 
 
-def build(api, today_ym):
+def holdout(api, latest):
+    """단순 조회 확인용 새 문항 15개. 고칠 때 본 50문항에 없는 구·연도·표현·지표로 (2026-12-10 추가)."""
+    return [
+        ("2024년 용산구 아파트 평당가격 중앙값 알려줘", [("2024 p50", api.pct("용산구", "2024", 50))], "get_percentiles"),
+        ("광진구 2023년 평당가 중앙값은?", [("2023 p50", api.pct("광진구", "2023", 50))], "get_percentiles"),
+        ("2022년 은평구 아파트 가운데 단지 평당가격은?", [("2022 p50", api.pct("은평구", "2022", 50))], "get_percentiles"),
+        ("2021년 서울 상위 10% 지점 평당가격은?", [("2021 p90", api.pct("서울", "2021", 90))], "get_percentiles"),
+        ("2020년 강동구 상위 5% 지점은 평당 얼마야?", [("2020 p95", api.pct("강동구", "2020", 95))], "get_percentiles"),
+        ("2019년 서울 아파트 평당가 중앙값은?", [("2019 p50", api.pct("서울", "2019", 50))], "get_percentiles"),
+        ("2018년 영등포구 아파트 평당가격 중앙값은?", [("2018 p50", api.pct("영등포구", "2018", 50))], "get_percentiles"),
+        ("지난해 서울 상위 0.3% 지점은 평당 얼마였어?", [("2025 p99.7", api.pct("서울", "2025", 99.7))], "get_percentiles"),
+        ("2026년 3월 서울 아파트 평당가격 중앙값은?", [("2026-03 p50", api.pct("서울", "2026-03", 50))], "get_percentiles"),
+        ("2025년 9월 양천구 평당가격 중앙값은?", [("2025-09 p50", api.pct("양천구", "2025-09", 50))], "get_percentiles"),
+        ("2023년 3월 서울 지니계수 알려줘", [("2023-03 gini", api.fit("서울", "2023-03", "gini"))], "get_fit"),
+        ("2022년 7월 서울 몸통 σ는?", [("2022-07 sigma", api.fit("서울", "2022-07", "sigma"))], "get_fit"),
+        ("2021년 1월 서울 꼬리 α(OLS)는 얼마야?", [("2021-01 alpha", api.fit("서울", "2021-01", "alpha"))], "get_fit"),
+        ("2026년 8월 서울 상위 5% 경계는 몇 만원/평이야?", [("2026-08 tail_start", api.fit("서울", "2026-08", "tail_start"))],
+         "get_fit"),
+        ("2026년 9월 구로구에서 거래된 단지는 몇 개야?", [("2026-09 n", api.fit("구로구", "2026-09", "n"))], "get_fit"),
+    ]
+
+
+def build(api, today_ym, which="main"):
     latest = last_complete_month(today_ym)
+    if which == "holdout":
+        return [_q(f"H{i:02d}", "lookup", q, e, [tool]) for i, (q, e, tool) in enumerate(holdout(api, latest), 1)]
     rows = []
     for prefix, kind, items in (("L", "lookup", lookup(api, latest)), ("C", "compare", compare(api)),
                                 ("P", "policy", policy(api))):
@@ -144,9 +168,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--api", default="http://localhost:8000")
     ap.add_argument("--today", default=date.today().strftime("%Y-%m"), help="기준 달 YYYY-MM (완성된 달 계산용)")
-    ap.add_argument("--out", default=str(HERE / "questions.jsonl"))
+    ap.add_argument("--set", default="main", choices=["main", "holdout"],
+                    help="main: 50문항 / holdout: 단순 조회 확인용 새 15문항 (questions_holdout.jsonl)")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    rows = build(Api(a.api), a.today)
+    a.out = a.out or str(HERE / ("questions.jsonl" if a.set == "main" else "questions_holdout.jsonl"))
+    rows = build(Api(a.api), a.today, which=a.set)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")

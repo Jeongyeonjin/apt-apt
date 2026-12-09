@@ -254,3 +254,47 @@ def test_ollama_refusal_with_years_not_nudged(monkeypatch):
         monkeypatch.setattr(assistant.requests, "post", post)
         out = assistant.ask_ollama("q", [], "http://api", "2026-10", ollama_url="http://o", model="m")
         assert len(post.calls) == 1 and out["text"] == ans and out["usage"]["nudges"] == 0
+
+
+def test_context_text_states_available_range():
+    # 작은 모델이 '마지막 완성 해 2025'를 보고 2024년 12월도 아직 없다고 거절함 → 조회 가능한 범위를 그대로 적어 줌
+    assert "2011-01 ~ 2026-10" in assistant.context_text("2026-10")
+    assert "2011-01 ~ 2025-12" in assistant.context_text("2025-12")
+
+
+def test_ollama_nudges_no_data_claim_without_tools(monkeypatch):
+    monkeypatch.setattr(assistant.requests, "get", _fake_get([], body=[{"id": "loan_2025_06"}]))
+    post = FakePost([_reply("2024년 12월 σ는 아직 집계되지 않았습니다.\n근거: 없음"),
+                     _reply(calls=[("list_policies", {})]), _reply("조회한 값입니다.")])
+    monkeypatch.setattr(assistant.requests, "post", post)
+    out = assistant.ask_ollama("q", [], "http://api", "2026-10", ollama_url="http://o", model="m")
+    assert post.calls[1][1]["messages"][-1] == {"role": "user", "content": assistant.NO_DATA_NUDGE_TEXT}
+    assert out["text"] == "조회한 값입니다." and out["usage"]["nudges"] == 1 and out["usage"]["hidden"] == 0
+
+
+def test_ollama_number_then_no_data_claim_gets_both_nudges(monkeypatch):
+    monkeypatch.setattr(assistant.requests, "get", _fake_get([], body=[{"id": "loan_2025_06"}]))
+    post = FakePost([_reply("약 1억 원입니다."), _reply("조회하지 않았습니다."),
+                     _reply(calls=[("list_policies", {})]), _reply("조회한 값입니다.")])
+    monkeypatch.setattr(assistant.requests, "post", post)
+    out = assistant.ask_ollama("q", [], "http://api", "2026-10", ollama_url="http://o", model="m")
+    assert out["text"] == "조회한 값입니다." and out["usage"]["nudges"] == 2
+    assert out["unguarded_text"] == "약 1억 원입니다."
+
+
+def test_ollama_repeated_no_data_claim_is_shown(monkeypatch):
+    # 숫자를 지어낸 게 아니라서 가리지는 않음 (두 번째도 '없다'면 그대로 보여 줌)
+    post = FakePost([_reply("집계되지 않았습니다."), _reply("데이터가 없습니다.")])
+    monkeypatch.setattr(assistant.requests, "post", post)
+    out = assistant.ask_ollama("q", [], "http://api", "2026-10", ollama_url="http://o", model="m")
+    assert out["text"] == "데이터가 없습니다." and out["usage"]["nudges"] == 1 and out["usage"]["hidden"] == 0
+
+
+def test_system_prompt_says_call_tools_first():
+    assert "도구를 먼저" in assistant.SYSTEM_PROMPT
+
+
+def test_system_prompt_checks_refusal_before_tools():
+    # '도구 먼저'를 넣었더니 '지금 강남구 사도 될까?'(R02)까지 도구를 불러 답함 → 거절 판단을 도구보다 앞에
+    p = assistant.SYSTEM_PROMPT
+    assert "살지 말지" in p[:p.index("도구를 먼저 부릅니다")]

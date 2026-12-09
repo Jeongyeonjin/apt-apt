@@ -38,10 +38,20 @@ EMPTY_TEXT = "답을 만들지 못했습니다. 다시 질문해 주세요."
 # 로컬 모델이 도구를 하나도 부르지 않고 숫자를 쓴 답: 한 번 되돌려 보내고, 또 그러면 답을 보여 주지 않는다
 NUDGE_TEXT = ("방금 답은 도구를 부르지 않고 숫자를 썼습니다. 숫자는 이번 질문에서 도구로 조회한 값만 씁니다. "
               "필요한 도구를 불러 다시 답하거나, 데이터로 답할 수 없는 질문이면 숫자 없이 답할 수 없다고 하세요.")
+# 조회 0번인데 '데이터 없음'이라고 한 답: 작은 모델이 기간을 잘못 읽고 도구 없이 거절함 → 한 번 되돌려 보냄 (가리지는 않음)
+NO_DATA_NUDGE_TEXT = ("방금 답은 도구를 부르지 않고 데이터가 없다고 했습니다. 기준 정보의 조회 가능 기간 안이면 데이터가 있습니다. "
+                      "필요한 도구를 불러 확인하고 다시 답하세요. 예측·투자·인과처럼 데이터로 답할 수 없는 질문이면 그대로 답하세요.")
+NO_DATA_CLAIM = re.compile(r"집계되지 않|제공되지 않|조회하지 않았|조회할 수 없|데이터에 없|데이터가 없|존재하지 않|완성되지 않")
 UNGROUNDED_TEXT = ("데이터를 조회하지 않고 만든 숫자가 있어 답을 보여 드리지 않습니다. "
                    "지역과 기간을 넣어 다시 물어봐 주세요. (예: 2025년 강남구 중앙값은?)")
 
 SYSTEM_PROMPT = """당신은 서울 아파트 실거래가 분포 대시보드의 조회 비서입니다. 이 프로젝트 API 도구로 조회한 값만으로 한국어로 짧게 답합니다.
+
+## 도구를 먼저
+- 먼저 '답할 수 없는 질문'(아래: 예측·전망, 살지 말지 같은 투자 조언, 대책 효과 같은 인과)인지 봅니다. 그렇다면 도구를 부르지 않고 바로 거절합니다.
+- 그 밖에 지역·기간·지표를 묻는 질문은 답을 쓰기 전에 도구를 먼저 부릅니다.
+- '데이터가 없다', '집계되지 않았다', '조회할 수 없다'는 도구가 그렇게 돌려줬을 때만 씁니다. 기준 정보의 조회 가능 기간 안이면 데이터가 있습니다.
+- 한 달의 지니·σ·α·대표가격·상위 5% 경계는 get_fit(지역, 'YYYY-MM'), 가격·중앙값·상위 N% 지점은 get_percentiles(지역, 'YYYY' 또는 'YYYY-MM')입니다.
 
 ## 데이터
 - 국토교통부 아파트 매매 실거래가, 서울 25개 구, 2011년 1월부터. 분석 단위는 단지(기간 안 단지별 평균 평당가격, 단위 만원/평)입니다.
@@ -84,7 +94,8 @@ def latest_year(latest_ym):
 
 def context_text(latest_ym):
     """시스템 프롬프트 뒤에 붙는 기준 정보 (한 달에 한 번 바뀜)."""
-    text = f"기준 정보: 마지막 완성 달 {latest_ym}, 마지막 완성 해 {latest_year(latest_ym)}."
+    text = (f"기준 정보: 조회 가능 기간 2011-01 ~ {latest_ym} (이 안의 달과 해는 모두 데이터가 있음). "
+            f"마지막 완성 달 {latest_ym}, 마지막 완성 해 {latest_year(latest_ym)}.")
     if not latest_ym.endswith("-12"):
         text += f" {latest_ym[:4]}년은 1~{int(latest_ym[5:])}월까지만 완성됐습니다."
     return text
@@ -297,6 +308,12 @@ def _run_tool(by_name, name, args):
         return f"도구 입력 오류 ({name}): {type(e).__name__}: {e}"
 
 
+def _mentions_outside_range(text, latest_ym):
+    """답에 조회 가능 기간(2011 ~ 마지막 완성 달의 해) 밖 연도가 있나. 있으면 '없다'는 정상 거절이라 되돌려 보내지 않는다."""
+    years = [int(y) for y in re.findall(r"(?<!\d)((?:19|20)\d{2})(?!\d)", text)]
+    return any(y < 2011 or y > int(latest_ym[:4]) for y in years)
+
+
 def _strip_think(text):
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
 
@@ -313,6 +330,7 @@ def ask_ollama(question, history, api_base, latest_ym, on_step=None, ollama_url=
                 *history, {"role": "user", "content": question}]
     usage = dict.fromkeys(USAGE_KEYS, 0) | {"requests": 0, "nudges": 0, "hidden": 0}
     text, first = STEP_LIMIT_TEXT, None          # first: 가드가 되돌려 보낸 첫 답 (가드가 없었다면 보였을 답, 평가용)
+    nudged = set()                               # 되돌려 보낸 종류: 'numbers'(지어낸 숫자), 'no_data'(조회 없이 '없다') 각각 한 번씩
     for _ in range(MAX_STEPS):
         r = requests.post(f"{ollama_url}/api/chat", timeout=OLLAMA_TIMEOUT, json={
             "model": model, "messages": list(messages), "tools": specs, "stream": False, "think": think,
@@ -331,14 +349,24 @@ def ask_ollama(question, history, api_base, latest_ym, on_step=None, ollama_url=
                 text = (text + "\n\n" if text else "") + "(답이 길어서 중간에 끊겼습니다.)"
             text = text or EMPTY_TEXT
             # 조회 0번인데 값으로 읽히는 숫자 → 지어낸 값 (작은 모델에서 실제로 나옴). 연도·'N개 구' 등은 채점과 같은 규칙으로 뺀다
+            nudge = None
             if not trace and numbers.extract_numbers(text):
-                if usage["nudges"] == 0:
-                    usage["nudges"], first = 1, text
-                    messages += [{"role": "assistant", "content": text}, {"role": "user", "content": NUDGE_TEXT}]
-                    text = STEP_LIMIT_TEXT
-                    continue
-                text, usage["hidden"] = UNGROUNDED_TEXT, 1
-            break
+                if "numbers" in nudged:
+                    text, usage["hidden"] = UNGROUNDED_TEXT, 1
+                    break
+                nudge = "numbers"
+            elif (not trace and NO_DATA_CLAIM.search(text) and "no_data" not in nudged
+                  and not _mentions_outside_range(text, latest_ym)):
+                nudge = "no_data"
+            if nudge is None:
+                break
+            nudged.add(nudge)
+            usage["nudges"] += 1
+            first = text if first is None else first
+            messages += [{"role": "assistant", "content": text},
+                         {"role": "user", "content": NUDGE_TEXT if nudge == "numbers" else NO_DATA_NUDGE_TEXT}]
+            text = STEP_LIMIT_TEXT
+            continue
         messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
         for c in calls:
             fn = c.get("function") or {}

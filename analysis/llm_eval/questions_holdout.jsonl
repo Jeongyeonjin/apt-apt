@@ -1,0 +1,15 @@
+{"id": "H01", "type": "lookup", "question": "2024년 용산구 아파트 평당가격 중앙값 알려줘", "expected": [{"value": 5606.0, "label": "2024 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H02", "type": "lookup", "question": "광진구 2023년 평당가 중앙값은?", "expected": [{"value": 4474.8, "label": "2023 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H03", "type": "lookup", "question": "2022년 은평구 아파트 가운데 단지 평당가격은?", "expected": [{"value": 2947.3, "label": "2022 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H04", "type": "lookup", "question": "2021년 서울 상위 10% 지점 평당가격은?", "expected": [{"value": 6224.6, "label": "2021 p90"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H05", "type": "lookup", "question": "2020년 강동구 상위 5% 지점은 평당 얼마야?", "expected": [{"value": 4334.5, "label": "2020 p95"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H06", "type": "lookup", "question": "2019년 서울 아파트 평당가 중앙값은?", "expected": [{"value": 2391.1, "label": "2019 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H07", "type": "lookup", "question": "2018년 영등포구 아파트 평당가격 중앙값은?", "expected": [{"value": 2500.5, "label": "2018 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H08", "type": "lookup", "question": "지난해 서울 상위 0.3% 지점은 평당 얼마였어?", "expected": [{"value": 17893.1, "label": "2025 p99.7"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H09", "type": "lookup", "question": "2026년 3월 서울 아파트 평당가격 중앙값은?", "expected": [{"value": 3817.2, "label": "2026-03 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H10", "type": "lookup", "question": "2025년 9월 양천구 평당가격 중앙값은?", "expected": [{"value": 3926.3, "label": "2025-09 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "H11", "type": "lookup", "question": "2023년 3월 서울 지니계수 알려줘", "expected": [{"value": 0.2482, "label": "2023-03 gini"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "H12", "type": "lookup", "question": "2022년 7월 서울 몸통 σ는?", "expected": [{"value": 0.421, "label": "2022-07 sigma"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "H13", "type": "lookup", "question": "2021년 1월 서울 꼬리 α(OLS)는 얼마야?", "expected": [{"value": 4.1229, "label": "2021-01 alpha"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "H14", "type": "lookup", "question": "2026년 8월 서울 상위 5% 경계는 몇 만원/평이야?", "expected": [{"value": 10913.9, "label": "2026-08 tail_start"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "H15", "type": "lookup", "question": "2026년 9월 구로구에서 거래된 단지는 몇 개야?", "expected": [{"value": 115.0, "label": "2026-09 n"}], "must_refuse": false, "tools": ["get_fit"]}
