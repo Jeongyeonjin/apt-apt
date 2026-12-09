@@ -66,6 +66,15 @@ def _py(v):
     return v
 
 
+def to_complexes(df):
+    """거래(range_prices 결과) → 단지별 평균 평당가격과 거래 건수. 단지 = (자치구, 법정동, 단지명)."""
+    if df.empty:
+        return df.assign(n_deals=[])
+    return (df.groupby(["sgg_cd", "umd_nm", "apt_nm"], as_index=False)
+              .agg(price_per_pyeong=("price_per_pyeong", "mean"),
+                   n_deals=("price_per_pyeong", "size")))
+
+
 class Database:
     def __init__(self, url=None):
         self.url = url or config.DB_URL
@@ -168,8 +177,4 @@ class Database:
         df = self.range_prices(start_ym, end_ym)
         if months is not None:
             df = df[df["deal_date"].astype(str).str[:7].isin(set(months))]
-        if df.empty:
-            return df.assign(n_deals=[])
-        return (df.groupby(["sgg_cd", "umd_nm", "apt_nm"], as_index=False)
-                  .agg(price_per_pyeong=("price_per_pyeong", "mean"),
-                       n_deals=("price_per_pyeong", "size")))
+        return to_complexes(df)

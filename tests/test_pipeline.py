@@ -416,3 +416,129 @@ if __name__ == "__main__":
         t()
         print("통과:", t.__name__)
     print(f"전체 {len(tests)}개 통과")
+
+
+def test_policy_list_service():
+    from apt_pipeline import service
+    out = service.policy_list()
+    assert len(out) == len(policies.POLICIES)
+    p = next(x for x in out if x["id"] == "lhz_2025_03")
+    assert p["kind"] == "토허제" and "강남구" in p["targets"] and p["ym"] == "2025-03"
+    assert next(x for x in out if x["id"] == "loan_2019_12")["targets"] == []
+    dong = next(x for x in out if x["id"] == "lhz_2020_06")["targets"]
+    assert "강남구 대치동" in dong and "송파구 잠실동" in dong
+
+
+def _deals(db, rows):
+    """rows: (거래일, 구 코드, 단지명, 평당가격). 테스트용 거래를 바로 넣는다."""
+    db.upsert_deals([dict(deal_id=f"t{i}", deal_date=d, sgg_cd=s, umd_nm="테스트동", apt_nm=a,
+                          area_m2=84.97, price=1, price_per_pyeong=ppp, source="api")
+                     for i, (d, s, a, ppp) in enumerate(rows)])
+
+
+def test_percentiles_month_and_year():
+    from apt_pipeline import service
+    db = temp_db()
+    _deals(db, [("2025-01-05", "11680", "A", 1000), ("2025-01-06", "11680", "B", 2000),
+                ("2025-01-07", "11680", "C", 3000), ("2025-02-03", "11680", "C", 4000),
+                ("2025-01-08", "11650", "D", 9000)])          # 서초구 단지는 강남구에 안 들어감
+    m = service.percentiles("강남구", "2025-01", ps=(50,), db=db, today_ym="2026-12")
+    assert m["basis"] == "월" and m["n_complexes"] == 3 and m["percentiles"]["50"] == 2000.0
+    assert m["complete"] is True and m["unit"] == "만원/평"
+    y = service.percentiles("강남구", "2025", ps=(50, 99.7), db=db, today_ym="2026-12")
+    assert y["basis"] == "연" and y["n_complexes"] == 3 and y["months_with_data"] == 2
+    assert y["percentiles"]["50"] == 2000.0                    # C는 연평균 3500 → 중앙 B
+    assert set(y["percentiles"]) == {"50", "99.7"}
+    assert (y["start_ym"], y["end_ym"]) == ("2025-01", "2025-02")
+    assert service.percentiles("서울", "2025-01", ps=(50,), db=db, today_ym="2026-12")["n_complexes"] == 4
+
+
+def test_percentiles_missing_period_404():
+    from apt_pipeline import service
+    db = temp_db()
+    _deals(db, [("2025-01-05", "11680", "A", 1000)])
+    for region, period in (("서울", "2010"), ("서울", "2027-01"), ("서초구", "2025-01")):
+        try:
+            service.percentiles(region, period, db=db)
+        except service.NotFound as e:
+            assert "2025-01" in str(e)                          # 데이터가 있는 기간을 알려 줌
+        else:
+            raise AssertionError(period)
+    for bad in ("2025-13", "25-01", "2025-1"):
+        try:
+            service.percentiles("서울", bad, db=db)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+
+
+def test_percentiles_incomplete_year_flag():
+    from apt_pipeline import service
+    db = temp_db()
+    _deals(db, [(f"2024-{m:02d}-10", "11680", "A", 1000 + m) for m in range(1, 13)]
+               + [("2025-01-10", "11680", "A", 2000), ("2025-02-10", "11680", "A", 2100)])
+    full = service.percentiles("강남구", "2024", ps=(50,), db=db, today_ym="2026-12")
+    assert full["complete"] is True and full["months_with_data"] == 12
+    part = service.percentiles("강남구", "2025", ps=(50,), db=db, today_ym="2026-12")
+    assert part["complete"] is False and part["months_with_data"] == 2
+    # 신고 기한(30일) 때문에 다음 달이 끝나야 완성: 3월 기준으로 1월까지 완성, 2월은 미완성
+    # 연 단위는 미완성 달을 빼고, 월 단위는 값을 주되 미완성으로 표시
+    now = service.percentiles("강남구", "2025", ps=(50,), db=db, today_ym="2025-03")
+    assert now["months_with_data"] == 1 and now["end_ym"] == "2025-01" and now["percentiles"]["50"] == 2000.0
+    cur = service.percentiles("강남구", "2025-02", ps=(50,), db=db, today_ym="2025-03")
+    assert cur["complete"] is False and cur["percentiles"]["50"] == 2100.0
+    assert service.percentiles("강남구", "2025-01", ps=(50,), db=db, today_ym="2025-03")["complete"] is True
+    assert service.last_complete_month("2026-12") == "2026-10"
+
+
+def _seoul_fits(db, months):
+    db.upsert_fits([dict(ym=m, region="11000", n=100, gini=0.3, ln_mu=8.0, ln_sigma=0.45,
+                         ols_alpha=3.2, pl_alpha=float("nan"), updated_at="t") for m in months])
+
+
+def test_policy_window_matches_dashboard_rule():
+    from apt_pipeline import service
+    db = temp_db()
+    _seoul_fits(db, policies.month_range("2024-12", "2025-12"))
+    _deals(db, [("2025-01-05", "11680", "A", 1000), ("2025-02-05", "11680", "B", 2000),
+                ("2025-05-05", "11650", "C", 3000), ("2025-06-28", "11650", "X", 9999),   # 시행 월 거래는 빠짐
+                ("2025-08-05", "11680", "A", 1500), ("2025-12-05", "11710", "D", 2500)])
+    out = service.policy_window("loan_2025_06", 6, db=db, today_ym="2026-12")
+    assert out["policy"]["id"] == "loan_2025_06" and out["months"] == 6
+    assert out["before"] == policies.month_range("2024-12", "2025-05")
+    assert out["after"] == policies.month_range("2025-07", "2025-12")
+    assert out["rows"]["단지 수"] == {"이전": 3, "이후": 2, "차이": -1}
+    assert out["rows"]["중위가격"]["이전"] == 2000.0 and out["units"]["중위가격"] == "만원/평"
+    assert "loan_2025_10" in {q["id"] for q in out["overlapping"]}
+    # 이후 창이 3개월뿐이면 이전 창도 시행 월에 가까운 3개월로 맞춘다
+    short = service.policy_window("loan_2025_06", 6, db=db, today_ym="2025-10")
+    assert short["after"] == ["2025-07", "2025-08", "2025-09"]
+    assert short["before"] == ["2025-03", "2025-04", "2025-05"] and "3개월" in short["note"]
+
+
+def test_policy_window_after_not_available():
+    from apt_pipeline import service
+    db = temp_db()
+    _seoul_fits(db, policies.month_range("2025-04", "2025-11"))
+    out = service.policy_window("lhz_2025_10", 6, db=db, today_ym="2025-11")
+    assert out["rows"] == {} and "이후 창 데이터가 아직 없습니다" in out["note"]
+
+
+def test_policy_window_bad_input():
+    from apt_pipeline import service
+    db = temp_db()
+    _seoul_fits(db, ["2025-01"])
+    for bad in (3, 0, 24):
+        try:
+            service.policy_window("loan_2025_06", bad, db=db)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    try:
+        service.policy_window("없는정책", 6, db=db)
+    except service.NotFound as e:
+        assert "loan_2025_06" in str(e)                       # 가능한 id를 알려 줌
+    else:
+        raise AssertionError

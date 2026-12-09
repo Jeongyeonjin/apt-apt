@@ -49,6 +49,8 @@ def _call(fn, *args, **kw):
         return fn(*args, db=db, **kw)
     except service.NotFound as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @app.get("/", include_in_schema=False)
@@ -94,3 +96,28 @@ def trend(region: Region,
           start: str | None = Query(None, description="시작 월 YYYY-MM (비우면 처음부터)"),
           end: str | None = Query(None, description="끝 월 YYYY-MM (비우면 최신까지)")):
     return _call(service.trend, region.value, start=start, end=end)
+
+
+@app.get("/policies", summary="부동산 대책 목록")
+def policy_list():
+    """시행일 순. kind는 '대출' 또는 '토허제', targets가 빈 목록이면 서울 전역.
+    토허제 대상은 법정동 단위로 근사한 것입니다."""
+    return service.policy_list()
+
+
+@app.get("/percentiles/{region}/{period}", summary="지역·기간별 단지 평당가격 백분위")
+def percentiles(region: Region,
+                period: str = Path(pattern=r"^\d{4}(-(0[1-9]|1[0-2]))?$",
+                                   description="YYYY-MM(그달) 또는 YYYY(그해 거래로 만든 단지 평균)",
+                                   json_schema_extra={"example": "2025"}),
+                p: list[float] | None = Query(None, description="백분위, 여러 번 지정 가능 (비우면 50, 90, 95, 99.7)")):
+    """단지별 평균 평당가격(만원/평)의 백분위. p=50이 중앙값.
+    complete가 false면 미완성 기간(신고 기한 30일이 안 지난 달, 또는 12개월이 다 차지 않은 해)이고 start_ym~end_ym이 실제로 쓴 달입니다."""
+    return _call(service.percentiles, region.value, period, ps=tuple(p) if p else service.DEFAULT_PS)
+
+
+@app.get("/policy_window/{policy_id}", summary="대책 시행 전후 분포 비교 (서울 전체)")
+def policy_window(policy_id: str, months: int = Query(6, description="창 길이: 6 또는 12개월")):
+    """대시보드 '정책 전후 비교'와 같은 규칙: 시행 월·진행 중인 달 제외, 창 길이가 다르면 짧은 쪽에 맞춤.
+    시점 비교일 뿐 대책의 인과 효과가 아닙니다. policy_id는 /policies에서 확인합니다."""
+    return _call(service.policy_window, policy_id, months)

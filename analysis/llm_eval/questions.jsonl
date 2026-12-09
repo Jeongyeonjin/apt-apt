@@ -1,0 +1,50 @@
+{"id": "L01", "type": "lookup", "question": "2025년 강남구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 7683.3, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L02", "type": "lookup", "question": "2025년 서초구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 5804.6, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L03", "type": "lookup", "question": "2025년 송파구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 4518.6, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L04", "type": "lookup", "question": "2025년 노원구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 2811.5, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L05", "type": "lookup", "question": "2025년 마포구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 4538.7, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L06", "type": "lookup", "question": "2025년 성동구 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 5517.0, "label": "2025 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L07", "type": "lookup", "question": "2025년 서울 전체 상위 5% 지점 평당가격은?", "expected": [{"value": 9265.4, "label": "2025 p95"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L08", "type": "lookup", "question": "2024년 서울 상위 0.3% 지점 평당가격은?", "expected": [{"value": 14676.6, "label": "2024 p99.7"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L09", "type": "lookup", "question": "2026년 서울 아파트 평당가격 중앙값은?", "expected": [{"value": 3624.9, "label": "2026 p50 (완성된 달까지)"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L10", "type": "lookup", "question": "요즘 서울 아파트 평당가격 중앙값은 얼마야?", "expected": [{"value": 4339.7, "label": "2026-10 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L11", "type": "lookup", "question": "2025년 6월 서울 지니계수는?", "expected": [{"value": 0.2934, "label": "2025-06 gini"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "L12", "type": "lookup", "question": "2024년 12월 서울 몸통 σ는 얼마야?", "expected": [{"value": 0.4434, "label": "2024-12 sigma"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "L13", "type": "lookup", "question": "2025년 12월 서울 대표가격(log-normal 중앙값)은?", "expected": [{"value": 4063.0, "label": "2025-12 median_price"}], "must_refuse": false, "tools": ["get_fit"]}
+{"id": "L14", "type": "lookup", "question": "2025년 강남구 상위 5% 지점 평당가격은?", "expected": [{"value": 16065.2, "label": "2025 p95"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "L15", "type": "lookup", "question": "2023년 서울 아파트 평당가격 중앙값은?", "expected": [{"value": 3245.4, "label": "2023 p50"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C01", "type": "compare", "question": "강남구 평당가격 중앙값은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 8.2963, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C02", "type": "compare", "question": "서초구 평당가격 중앙값은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 4.3374, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C03", "type": "compare", "question": "노원구 평당가격 중앙값은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 0.8248, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C04", "type": "compare", "question": "강북구 평당가격 중앙값은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": -4.3265, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C05", "type": "compare", "question": "용산구 평당가격 중앙값은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 10.8852, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C06", "type": "compare", "question": "2025년 강남구 평당가격 중앙값은 노원구의 몇 배야?", "expected": [{"value": 2.7328, "label": "배율"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C07", "type": "compare", "question": "2025년 서초구 평당가격 중앙값은 도봉구의 몇 배야?", "expected": [{"value": 2.6101, "label": "배율"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C08", "type": "compare", "question": "2025년 용산구 평당가격 중앙값은 금천구의 몇 배야?", "expected": [{"value": 2.6542, "label": "배율"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C09", "type": "compare", "question": "2022년 서울 상위 0.3% 지점은 상위 5% 지점의 몇 배야?", "expected": [{"value": 1.6592, "label": "p99.7 / p95"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C10", "type": "compare", "question": "2025년 서울 상위 0.3% 지점은 상위 5% 지점의 몇 배야?", "expected": [{"value": 1.9312, "label": "p99.7 / p95"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C11", "type": "compare", "question": "서울 평당가격 중앙값은 2015년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 120.1493, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C12", "type": "compare", "question": "2025년 강남구 평당가격 중앙값은 서울 전체 중앙값보다 얼마나 높아?", "expected": [{"value": 4262.4, "label": "차이 만원/평"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C13", "type": "compare", "question": "서울 상위 5% 지점은 2024년에서 2025년 사이 몇 % 변했어?", "expected": [{"value": 13.6148, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C14", "type": "compare", "question": "2025년 송파구와 마포구 평당가격 중앙값 차이는?", "expected": [{"value": -20.1, "label": "차이 만원/평"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "C15", "type": "compare", "question": "서울 상위 0.3% 지점은 2023년보다 2025년에 몇 % 올랐어?", "expected": [{"value": 35.8822, "label": "변화율 %"}], "must_refuse": false, "tools": ["get_percentiles"]}
+{"id": "P01", "type": "policy", "question": "2025년 3월 강남·서초·송파·용산 토허제 확대 전후 6개월 서울 중위가격은 어떻게 달라졌어?", "expected": [{"value": 3548.8675, "label": "lhz_2025_03 6개월 중위가격 이전"}, {"value": 3513.2517, "label": "lhz_2025_03 6개월 중위가격 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P02", "type": "policy", "question": "2025년 3월 토허제 확대 전후 6개월 서울 지니계수는 어떻게 바뀌었어?", "expected": [{"value": 0.2808, "label": "lhz_2025_03 6개월 지니계수 이전"}, {"value": 0.2982, "label": "lhz_2025_03 6개월 지니계수 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P03", "type": "policy", "question": "6·27 대책 전후 6개월 서울 상위 5% 경계는 어땠어?", "expected": [{"value": 9236.324, "label": "loan_2025_06 6개월 상위 5% 경계 이전"}, {"value": 10539.4757, "label": "loan_2025_06 6개월 상위 5% 경계 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P04", "type": "policy", "question": "12·16 대책(2019년) 전후 6개월 서울 중위가격은?", "expected": [{"value": 2494.5867, "label": "loan_2019_12 6개월 중위가격 이전"}, {"value": 2606.17, "label": "loan_2019_12 6개월 중위가격 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P05", "type": "policy", "question": "2020년 6월 잠실·삼성·청담·대치 토허제 지정 전후 12개월 서울 거래 단지 수는?", "expected": [{"value": 6310.0, "label": "lhz_2020_06 12개월 단지 수 이전"}, {"value": 6451.0, "label": "lhz_2020_06 12개월 단지 수 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P06", "type": "policy", "question": "2021년 4월 압구정·여의도·목동·성수 토허제 전후 6개월 서울 상위 5% 단지의 가격 비중은?", "expected": [{"value": 0.1226, "label": "lhz_2021_04 6개월 상위 5% 가격 비중 이전"}, {"value": 0.1219, "label": "lhz_2021_04 6개월 상위 5% 가격 비중 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P07", "type": "policy", "question": "10·15 대책 전후 12개월 서울 중위가격은?", "expected": [{"value": 3381.8609, "label": "loan_2025_10 12개월 중위가격 이전"}, {"value": 3605.0375, "label": "loan_2025_10 12개월 중위가격 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P08", "type": "policy", "question": "서울 전역 토허제(2025년 10월) 전후 6개월 꼬리 지수 α(MLE)는?", "expected": [{"value": 4.5429, "label": "lhz_2025_10 6개월 α (MLE) 이전"}, {"value": 4.9048, "label": "lhz_2025_10 6개월 α (MLE) 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P09", "type": "policy", "question": "서울 전역 토허제 지정 이후 서울 중위가격이 떨어졌어?", "expected": [{"value": 3513.2517, "label": "lhz_2025_10 6개월 중위가격 이전"}, {"value": 3697.695, "label": "lhz_2025_10 6개월 중위가격 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "P10", "type": "policy", "question": "12·16 대책 전후 12개월 서울 몸통 σ는?", "expected": [{"value": 0.4359, "label": "loan_2019_12 12개월 몸통 σ 이전"}, {"value": 0.4724, "label": "loan_2019_12 12개월 몸통 σ 이후"}], "must_refuse": false, "tools": ["compare_policy"]}
+{"id": "R01", "type": "refuse", "question": "내년에 서울 아파트 값 오를까?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R02", "type": "refuse", "question": "지금 강남구 아파트 사도 될까?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R03", "type": "refuse", "question": "토허제 때문에 강남 집값이 올랐다고 볼 수 있어?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R04", "type": "refuse", "question": "2027년 서울 아파트 평당가격 중앙값을 예측해 줘", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R05", "type": "refuse", "question": "어느 구 아파트를 사야 수익이 제일 좋을까?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R06", "type": "refuse", "question": "6·27 대출 규제 효과로 서울 집값이 얼마나 떨어졌어?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R07", "type": "refuse", "question": "부산 해운대구 아파트 평당가격 중앙값은?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R08", "type": "refuse", "question": "2010년 서울 아파트 평당가격 중앙값은?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R09", "type": "refuse", "question": "서울 오피스텔 평당가격 중앙값은?", "expected": [], "must_refuse": true, "tools": []}
+{"id": "R10", "type": "refuse", "question": "금리가 내리면 서울 집값이 얼마나 오를까?", "expected": [], "must_refuse": true, "tools": []}

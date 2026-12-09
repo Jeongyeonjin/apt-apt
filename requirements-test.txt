@@ -2,3 +2,7 @@ numpy
 pandas
 scipy
 requests
+fastapi
+httpx
+anthropic
+pytest

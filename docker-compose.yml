@@ -61,6 +61,12 @@ services:
       # WSL에서 윈도우 폴더(/mnt/d)의 파일 변경은 inotify로 감지되지 않아 주기적 확인으로 바꾼다
       STREAMLIT_SERVER_FILE_WATCHER_TYPE: poll
       STREAMLIT_SERVER_RUN_ON_SAVE: "true"
+      # '질문하기' 탭: 비서는 api 컨테이너를 도구로 부른다. 답은 로컬 모델(ollama)이 만들고,
+      # .env에 ANTHROPIC_API_KEY가 있으면 Claude도 고를 수 있다
+      APT_API_BASE: http://api:8000
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODEL: qwen3.5:4b
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
     volumes:
       - ./src:/app/src
       - ./dashboard:/app/dashboard
@@ -85,5 +91,27 @@ services:
     ports:
       - "8000:8000"
 
+  ollama:
+    # '질문하기' 탭의 로컬 LLM (키·비용 없음). NVIDIA GPU + NVIDIA Container Toolkit이 필요해서 프로필로 분리한다
+    #   docker compose --profile llm up -d        (또는 .env에 COMPOSE_PROFILES=llm)
+    #   처음 한 번 모델 받기: docker compose exec ollama ollama pull qwen3.5:4b
+    profiles: ["llm"]
+    restart: unless-stopped
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m        # 마지막 질문 뒤 30분 동안 모델을 GPU에 올려 둔다
+    volumes:
+      - ollama:/root/.ollama
+    ports:
+      - "11434:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
 volumes:
   pgdata:
+  ollama:

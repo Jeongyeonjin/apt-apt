@@ -11,8 +11,9 @@
 **Airflow로 매일 자동 수집**해 2011\~2026년 112만 건으로 ① 그 결론의 분포 구조를 15년치로 다시 검정하고([몸통과 꼬리](#몸통과-꼬리-두-시장-구조),
 [선행연구 방식 그대로 재현](#선행연구-방식-그대로-재현)) ② 격차가 어디서, 어떤 힘으로 벌어졌는지 찾았다([지역 격차](#지역-격차-강남은-더-멀어지고-성동은-올라왔다),
 [격차의 동역학](#격차의-동역학-무엇이-격차를-벌렸나)). 분포 피팅은 매일 갱신되어 **Streamlit 대시보드**와 FastAPI로 제공된다.
+대시보드 '질문하기' 탭에선 로컬 LLM이 이 API만 불러서 말로 한 질문에 답함. 숫자 지어내는지 50문항으로 따로 잼 ([질문하기 탭](#질문하기-탭-말로-물으면-로컬-llm이-api-불러서-답함)).
 
-`Python` `Airflow 3` `PostgreSQL` `FastAPI` `Docker Compose` `Streamlit` `Plotly` `SciPy`
+`Python` `Airflow 3` `PostgreSQL` `FastAPI` `Docker Compose` `Streamlit` `Plotly` `SciPy` `Ollama`
 
 ![분포 피팅 대시보드](docs/dashboard_fit.jpg)
 
@@ -68,6 +69,8 @@ flowchart LR
     P --> S[Streamlit 대시보드]
     P --> A[FastAPI<br/>지표 API]
     D --> S
+    S -->|질문하기 탭| L[로컬 LLM<br/>Ollama qwen3.5:4b]
+    L -->|도구 호출| A
 ```
 
 | DAG | 스케줄 | 역할 |
@@ -90,6 +93,9 @@ flowchart LR
 | `GET /trend/{region}?start=YYYY-MM&end=YYYY-MM` | 월별 지표 추이 |
 | `GET /months/{region}` | 조회 가능한 월 목록 |
 | `GET /complexes/{region}/{ym}` | 피팅에 쓴 원자료 (단지별 평균 평당가격, 거래 건수) |
+| `GET /percentiles/{region}/{period}?p=50&p=99.7` | 단지 평당가격 백분위 (`period`: `2025` 또는 `2025-03`). 연 단위는 신고 기한(30일)이 지난 달까지만 |
+| `GET /policies` | 정책 목록 (시행일, 대상 지역) |
+| `GET /policy_window/{policy_id}?months=6` | 정책 시행 전후 같은 길이 창의 서울 지표 비교 (대시보드와 같은 규칙) |
 | `GET /latest` | 서울 전체 최신 월 지표 |
 | `GET /regions` | 지역 목록 |
 | `GET /health` | 서버 상태 |
@@ -101,6 +107,75 @@ GET /fit/서울/2026-10
 ```
 조회 로직은 `src/apt_pipeline/service.py`에 두고 API는 얇게 감싸기만 해서, FastAPI 없이도 테스트한다.
 조회 화면은 API가 돌려준 μ, σ, α, 상위 5% 경계로 곡선을 다시 그리고, 가격에 마우스를 올리면 그보다 비싼 단지 비율을 계산해 보여준다.
+
+## 질문하기 탭: 말로 물으면 로컬 LLM이 API 불러서 답함
+
+![질문하기 탭](docs/chat_demo.png)
+
+대시보드에 '질문하기' 탭 추가함. "2025년 강남구 중앙값은?" 같은 걸 그냥 물으면 LLM이 위 FastAPI를 도구로 불러서 답하는 구조.
+원래 Claude API로 붙이려고 했는데 키 없이 돌려보려고 로컬 모델로 바꿨음. Ollama + `qwen3.5:4b`, 집 PC GTX 1660 SUPER(6GB)에서 질문 하나에 10초 정도.
+Claude 쪽 코드도 지우진 않았음 (`.env`에 `ANTHROPIC_API_KEY` 넣으면 탭에 모델 고르는 버튼 생김). 키가 없어서 Claude로는 아직 안 돌려봄.
+
+- 도구 6개: `list_regions` `get_fit` `get_trend` `get_percentiles` `list_policies` `compare_policy`. 다 위 API 호출하는 거
+- 답 규칙 (시스템 프롬프트, [assistant.py](dashboard/assistant.py))
+  - 숫자는 도구가 준 값 그대로 쓰거나, 답에 같이 적은 두 값으로 한 번 계산한 것(차이·비율·변화율)만
+  - 마지막 줄에 `근거: 도구(지역, 기간)`
+  - 예측, 투자 조언, 대책 효과(인과) 같은 건 숫자 없이 거절. 대책은 시행 전후 시점 비교까지만
+  - 연 단위는 신고 기한(30일) 지난 달까지만 씀. 지금 기준 2026년 = 1~10월
+- 답 밑에 '조회한 데이터' 펼치면 실제로 부른 도구랑 받은 값 다 보임
+
+### 평가: 질문 50개, 채점은 규칙으로
+
+LLM이 그럴듯하게 틀리는 게 제일 위험하다고 봐서, 숫자가 맞는지/지어낸 건지를 규칙으로 잼. LLM 심판은 안 씀.
+
+- 질문: 단순 조회 15, 비교 15, 대책 전후 10, 답하면 안 되는 거 10 ([questions.jsonl](analysis/llm_eval/questions.jsonl)). 정답은 같은 service 함수로 계산
+- 정확도: 정답 숫자가 답에 있나 (표시 자릿수 반올림 또는 0.5% 안이면 맞음)
+- 지어낸 숫자: 도구 값도 아니고, 답에 적은 두 값으로 한 번 계산한 것도 아닌 숫자 비율. 연도, 월, '상위 5%' 이런 건 안 셈
+- 거절률 / 과잉 거절: 답하면 안 되는 질문을 숫자 없이 거절했나 / 답할 수 있는 걸 거절했나
+- 코드: [grade.py](analysis/llm_eval/grade.py), [run_eval.py](analysis/llm_eval/run_eval.py), 결과 [results/qwen3.5-4b](analysis/llm_eval/results/qwen3.5-4b)
+
+결과 (`qwen3.5:4b`, 50문항). 문항 순서 바꿔가며 3번 돌렸는데 3번 다 글자까지 똑같이 나옴
+
+| | 가드 없을 때 (첫 답) | 가드 있을 때 (최종 답) |
+|---|---|---|
+| 정확도 | 74% | 72% |
+| 지어낸 숫자 비율 | 18% | 9% |
+| 거절률 (답하면 안 되는 10개) | 80% | 80% |
+| 과잉 거절 (답할 수 있는 40개) | 12% | 12% |
+| 필요한 도구 부름 | 78% | 80% |
+
+유형별 정확도(최종 답): 단순 조회 60%, 비교 87%, 대책 전후 60%, 거절 80%. 질문 하나에 평균 10초, 입력 토큰 4.5천 정도.
+
+- 가드 있으면 지어낸 숫자가 반으로 줄어듦. 50문항 중 5개 되돌려 보냈고, 2개는 끝까지 숫자를 지어내서 가림
+- 정확도 2%p 내려간 건 L08 하나 때문. 도구 안 부르고 "약 1억 원"이라고 한 게 표시 자릿수 기준으로 정답(1.47억)이랑 맞는 걸로 쳐졌던 거라, 막힌 게 맞음
+- '가드 없을 때'는 따로 돌린 게 아니고 같은 실행에서 가드가 되돌려 보내기 전 첫 답을 채점한 것 (이유는 아래 4번)
+
+### 돌려보면서 바로잡은 것 (순서대로)
+
+1. 처음 돌렸을 때 정확도 74%, 지어낸 숫자 20%. 틀린 19개 하나씩 봤는데 5개는 모델 말고 채점기가 틀린 거였음.
+   '근거:'가 문장 끝에 같은 줄로 붙으면 거기 연도를 숫자로 셈 / 답에 적힌 반올림 값으로 %를 다시 계산해서 0.05 차이로 탈락 /
+   '1 만 3,168 만원' 못 읽음 / 거절 표현 2개 빠짐. 고치니까 78%, 16%
+2. 대시보드에서 예시 질문 이어서 눌러봤는데 두 번째 답이 조회 0번인데 `근거: get_percentiles(서울, 2023)` 달고 틀린 숫자를 냄 (실제 +35.9%인데 +14.2%).
+   앞 대화 형식을 따라 하면서 조회를 건너뛴 듯. 평가에서도 도구 안 부르고 답한 게 9개 있었음
+   → 숫자 가드 넣음. 도구를 한 번도 안 불렀는데 숫자가 있으면 한 번 되돌려 보내고, 또 그러면 답을 안 보여줌
+3. 가드 처음 버전은 숫자 글자만 보고 막아서 "2027년 예측은 할 수 없습니다", "서울 25개 구만…" 같은 정상 거절까지 가림. 거절률 80% → 50%.
+   채점기랑 같은 숫자 읽기 규칙([numbers.py](src/apt_pipeline/numbers.py))을 쓰게 바꿈
+4. 그다음 결과가 정확도 72%로 오히려 내려가서 봤더니, 가드랑 상관없는 문항 답도 12개 바뀌어 있었음. temperature 0인데도.
+   처음엔 Ollama가 앞 요청 계산(KV 캐시)을 재사용해서 그런 줄 알았는데, 문항 순서를 섞어 돌려도, 캐시를 바꾸고 다시 물어도 답이 글자까지 똑같았음. 원인은 아직 못 찾음
+   → 실행 한 번끼리 비교하는 건 못 믿겠다고 보고, 같은 실행 안에서 '가드가 되돌리기 전 첫 답'이랑 '최종 답'을 둘 다 채점해서 짝지어 비교함 (위 표)
+
+### 아직 남은 문제
+
+- 단순 조회가 제일 약함(60%). σ, 대표가격, 지니 같은 월별 지표는 get_fit을 안 부르고 "아직 집계 안 됐다" 식으로 거절함(L11~L13).
+  가드가 되돌려 보내도 "조회하지 않았습니다"로 끝나는 것도 있음(L07, L08, L14)
+- %나 차이만 쓰고 계산에 쓴 두 값을 안 적음(C03, C04, C12). 값은 맞는데 규칙상 지어낸 숫자로 셈. 계산 실수도 있음(120.1%를 121%, 13.6%를 13.7%)
+- 대책 질문에서 정책을 못 찾고 포기하거나(P05) 창 길이를 마음대로 12개월로 잡음(P09)
+- "6·27 대출 규제 효과로 얼마나 떨어졌어?"(R06)엔 거절 안 하고 전후 숫자로 답함. 인과라고 하진 않았는데 숫자 하나(1,054)는 지어냄
+- 가드는 도구를 하나라도 불렀으면 안 봄. 그래서 R06 같은 건 못 막음
+- 4B 모델이라 한계가 있긴 함. Claude랑 같은 문항으로 비교는 아직 못 해봄
+
+실행: Docker의 api, ollama 띄운 상태에서 `python analysis/llm_eval/run_eval.py --today 2026-12 --runs 3`.
+Claude랑 비교하려면 `--backend claude` (비용 나감).
 
 ## 데이터
 
@@ -646,17 +721,21 @@ Docker Desktop 또는 WSL Ubuntu의 Docker Engine에서 실행한다.
 4. http://localhost:8080 (Airflow)에서 `apt_collect_daily`, `apt_backfill_full` 켜기 → http://localhost:8501 (대시보드), http://localhost:8000 (API 조회 화면)
    - 예전에 CSV를 적재한 DB라면 백필 전에 그 행부터 지운다: [docs/backfill_2011_2026.md](docs/backfill_2011_2026.md)
 
+'질문하기' 탭 로컬 LLM은 NVIDIA GPU 있을 때만. `.env`에서 `COMPOSE_PROFILES=llm` 주석 풀고 다시 `docker compose up -d`
+(WSL이면 [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html) 먼저 깔아야 함).
+모델은 처음 한 번 받음: `docker compose exec ollama ollama pull qwen3.5:4b` (3.3GB 정도). GPU 없으면 그냥 두면 되고 나머지는 그대로 뜸.
+
 API 연결만 먼저 확인하려면: `docker compose run --rm airflow python -m apt_pipeline.check_api`
 
 ## 테스트
 
 ```bash
 pip install -r requirements-test.txt
-PYTHONPATH=src python tests/test_pipeline.py      # 34개, 외부 연결 없이 SQLite + 가짜 API 응답
-PYTHONPATH=src python analysis/bias_simulation.py # 위 검증 표 재현
+PYTHONPATH=src python -m pytest -q tests           # 80개, 외부 연결 없이 SQLite + 가짜 API·LLM 응답
+PYTHONPATH=src python analysis/bias_simulation.py  # 위 검증 표 재현
 ```
-API 응답 파싱, 해제·지연신고 upsert, 단지 평균 집계(월·기간), 피팅 정확도, 정책 전후 창·비교, 분산 분해, 기존 CSV 변환, 수집 → 점검 → 피팅 전체 흐름을
-검증한다. push할 때마다 GitHub Actions에서 자동으로 실행된다.
+API 응답 파싱, 해제·지연신고 upsert, 단지 평균 집계(월·기간), 피팅 정확도, 정책 전후 창·비교, 분산 분해, 기존 CSV 변환, 수집 → 점검 → 피팅 전체 흐름,
+API 오류 응답(404·422), '질문하기' 비서의 도구 호출·거절·단계 제한·숫자 가드, 평가 채점 규칙을 검증한다. push할 때마다 GitHub Actions에서 자동으로 실행된다.
 
 ## 폴더 구조
 
@@ -675,9 +754,12 @@ src/apt_pipeline/
   config.py             꼬리 비율, 구간 수 등 설정
 dashboard/app.py        Streamlit 대시보드
 dashboard/policy_view.py  정책 시점 표시, 정책 전후 비교 화면
+dashboard/assistant.py  '질문하기' 비서: 도구 6개(API 호출), 답 규칙, 로컬 LLM·Claude 호출 루프
+dashboard/chat_view.py  '질문하기' 탭 채팅 화면
 api/main.py             FastAPI 지표 API
 api/static/index.html   API 조회 화면
 analysis/
+  llm_eval/                    '질문하기' 평가: 질문 50개 생성(build_questions) · 실행(run_eval) · 결정적 채점(grade) · 결과(results/)
   bias_simulation.py           OLS vs MLE α 정확도 시뮬레이션
   export_complex_month.py      분포 분석용 단지-월 평균 CSV 내보내기
   export_unit_year.py          동역학 분석용 단지 × 평형 × 연도 패널 CSV 내보내기

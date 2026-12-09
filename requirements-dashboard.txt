@@ -5,3 +5,4 @@ numpy
 scipy
 requests
 psycopg2-binary
+anthropic>=2.18
