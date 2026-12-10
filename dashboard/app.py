@@ -206,7 +206,8 @@ with tab_dash:
     k[0].metric("거래된 단지 수", f"{int(cur['n']):,}")
     k[1].metric("꼬리 경계 (상위 5%)", f"{cur['pl_xmin']:,.0f}만원/평" if pd.notna(cur["pl_xmin"]) else "-")
     k[2].metric("몸통 σ (log-normal MLE)", fmt(cur["ln_sigma"], 3))
-    k[3].metric("꼬리 α (OLS)", fmt(cur["ols_alpha"], 2))
+    k[3].metric("꼬리 기울기 α (상위 5%부터)", fmt(cur["pl_alpha"], 2),
+                f"95% 구간 ±{1.96 * cur['pl_alpha_se']:.2f}" if pd.notna(cur["pl_alpha_se"]) else None, delta_color="off")
     k[4].metric("지니계수", fmt(cur["gini"], 3))
     if pd.notna(cur["lr_r"]):
         winner = ("power-law" if cur["lr_r"] > 0 else "log-normal") if cur["lr_p"] < 0.1 else "판단 보류"
@@ -236,10 +237,10 @@ with tab_dash:
                      title=f"{ym} 몸통 (하위 95%, {len(body):,}개 단지) · log-normal")
         p1.plotly_chart(fig, use_container_width=True, theme="streamlit")
 
-        # 꼬리: 구간 가운데 밀도(점) + c·x^(-α) 최소제곱
+        # 꼬리: 구간 가운데 밀도(점) + 최대우도 α의 power-law 밀도(선). 점은 그림용, α는 단지 값으로 바로 구함
         xmax = fitting.tail_upper(x)
         ols = fitting.ols_powerlaw(tail, xmax=xmax) if len(tail) >= config.MIN_TAIL else None
-        if ols:
+        if ols and pd.notna(cur["pl_alpha"]):
             a, c, mids, dens, used = ols                      # 꼬리만 선형 60구간
             keep = dens > 0                                  # 0인 구간은 로그축에 못 그림
             fit_pts = keep & used                            # 극단값(상위 0.05%) 구간은 피팅·그림에서 뺌
@@ -248,7 +249,8 @@ with tab_dash:
                             marker=dict(symbol="circle-open", size=9, color=C_PL, line=dict(width=1.5)),
                             hovertemplate="%{x:,.0f}만원/평<br>f(P) = %{y:.2e}<extra></extra>")
             g = np.geomspace(mids[fit_pts].min(), mids[fit_pts].max(), 100)
-            fig.add_scatter(x=g, y=c * g ** (-a), mode="lines", name=f"alpha = {a:.5f}",
+            a = cur["pl_alpha"]
+            fig.add_scatter(x=g, y=(a - 1) / xmin * (g / xmin) ** (-a), mode="lines", name=f"α = {a:.2f}",
                             line=dict(color=C_FIT, width=2.5))
             style_loglog(fig, mids[fit_pts], dens[fit_pts],
                          title=f"{ym} 꼬리 (상위 5%, {len(tail):,}개 단지) · power-law")
@@ -262,8 +264,8 @@ with tab_dash:
             "- 상위 5% 지점(꼬리 경계)을 기준으로 **몸통은 log-normal, 꼬리는 power-law**로 따로 맞췄습니다.\n"
             "- 상위 5% 경계에서 먼저 몸통과 꼬리를 나눈 뒤, 각각 **같은 폭 60구간** 히스토그램을 만들어 구간 가운데의 밀도 f(P)를 점으로 찍습니다. 밀도는 몸통·꼬리 각자 안에서 합이 1입니다. 몸통은 일반 축, 꼬리는 log-log 축이며 꼬리에서 비어 있는 구간은 표시되지 않습니다.\n"
             "- 몸통은 위쪽이 잘린 분포라 잘린 log-normal을 최대우도(MLE)로 추정합니다. σ가 클수록 가격이 넓게 퍼져 있습니다.\n"
-            "- 꼬리 α는 기존 분석과 같은 방식(히스토그램 밀도에 최소제곱)으로 구합니다. log-log 그래프에서 점들이 직선에 가까울수록 power-law에 잘 맞습니다.\n"
-            "- α가 작을수록 꼬리가 두껍습니다(초고가 거래 비중이 큼).\n"
+            "- 꼬리 기울기 α는 상위 5% 단지 값으로 바로 구한 최대우도 값입니다(α = 1 + n / Σ ln(x / x_min)). 시작점을 상위 5%로 고정해서 달끼리 비교할 수 있습니다. power-law라는 뜻은 아니고, 꼬리 두께를 재는 숫자로만 씁니다.\n"
+            "- α가 작을수록 꼬리가 두껍습니다(초고가 단지 비중이 큼). 한 달 꼬리가 100곳 안팎이라 달마다 ±0.5 정도 흔들리니 추이로 보세요.\n"
             "- 꼬리 비교는 꼬리에서 power-law와 log-normal의 로그우도비 R입니다. R>0이면 power-law, R<0이면 log-normal 쪽이고, p가 0.1 이상이면 판단을 보류합니다."
         )
 
@@ -271,8 +273,12 @@ with tab_dash:
     ft = full_months(f)
     a1, a2 = st.columns(2)
 
-    fig = line_fig("꼬리 지수 α 추이", "α")
-    fig.add_scatter(x=ft["ym"], y=ft["ols_alpha"], name="α (OLS)", mode="lines+markers",
+    fig = line_fig("꼬리 기울기 α 추이 (상위 5%부터, 띠 = 95% 구간)", "α")
+    band = 1.96 * ft["pl_alpha_se"]
+    fig.add_scatter(x=ft["ym"], y=ft["pl_alpha"] + band, mode="lines", line=dict(width=0), showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=ft["ym"], y=ft["pl_alpha"] - band, mode="lines", line=dict(width=0), fill="tonexty",
+                    fillcolor="rgba(42,120,214,0.15)", showlegend=False, hoverinfo="skip")
+    fig.add_scatter(x=ft["ym"], y=ft["pl_alpha"], name="α", mode="lines+markers",
                     line=dict(color=C_PL, width=2), marker=dict(size=8), showlegend=False)
     policy_view.add_policy_lines(fig, ft["ym"])
     a1.plotly_chart(fig, use_container_width=True, theme="streamlit")
