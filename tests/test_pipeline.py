@@ -200,8 +200,13 @@ def test_service_queries():
     db.upsert_fits([dict(ym=ym, region=r, n=100, gini=0.3, ln_mu=8.0, ln_sigma=0.45,
                          ols_alpha=3.2, pl_alpha=float("nan"), updated_at="t")
                     for ym in ("2026-09", "2026-10") for r in ("11000", "11680")])
+    db.upsert_fits([dict(ym="2026-10", region="11000", n=100, ln_mu=8.0, ln_sigma=0.45, ols_alpha=3.2,
+                         pl_alpha=4.9, pl_alpha_se=0.33, updated_at="t")])
+    seoul = service.fit("서울", "2026-10", db=db)
+    assert (seoul["alpha"], seoul["alpha_se"], seoul["alpha_ols"]) == (4.9, 0.33, 3.2)  # alpha = 상위 5% 고정 MLE
+    assert "alpha_mle" not in seoul
     out = service.fit("강남구", "2026-10", db=db)
-    assert out["region_code"] == "11680" and out["sigma"] == 0.45 and out["alpha_mle"] is None
+    assert out["region_code"] == "11680" and out["sigma"] == 0.45 and out["alpha"] is None
     assert service.fit("11000", "2026-09", db=db)["region"] == "서울 전체"
     assert len(service.trend("서울", start="2026-10", db=db)) == 1
     assert service.latest(db=db)["ym"] == "2026-10"

@@ -559,14 +559,14 @@ function renderMetrics(f) {
     if (Math.abs(d) < 10 ** -digits / 2) return `1년 전과 같음 (${prev[k].toFixed(digits)})`;
     return `1년 전 ${prev[k].toFixed(digits)}보다 ${Math.abs(d).toFixed(digits)} ${d > 0 ? "높음" : "낮음"}`;
   };
-  let tailNote = "상위 5% power-law 기울기예요. 작을수록 초고가 단지가 많아요.";
+  let tailNote = "상위 5%부터 잰 꼬리 기울기예요. 작을수록 초고가 단지가 많아요. 한 달 꼬리가 100곳 안팎이라 ±0.5쯤은 흔들려요.";
   if (f.alpha == null) tailNote = f.sigma == null ? "" : "상위 5% 단지가 30곳 미만이라 계산하지 않았어요.";
   else if (f.lr_p != null && f.lr_p < 0.1) tailNote += f.lr_r > 0 ? " 이 달 꼬리는 power-law에 더 가까워요." : " 이 달 꼬리는 log-normal에 더 가까워요.";
   const items = [
     unstable(f) ? { name: "가격 퍼짐 σ", v: null, d: "", p: "이 달은 피팅이 안정적이지 않아 보여주지 않아요." }
                 : { name: "가격 퍼짐 σ", v: f.sigma?.toFixed(3), d: delta("sigma", 3), p: "하위 95% log-normal의 σ예요. 클수록 단지 간 가격 차이가 커요." },
     { name: "지니계수", v: f.gini?.toFixed(3), d: delta("gini", 3), p: "0이면 모든 단지 가격이 같고, 1에 가까울수록 불평등해요." },
-    { name: "꼬리 지수 α", v: f.alpha?.toFixed(2), d: delta("alpha", 2), p: tailNote },
+    { name: "꼬리 기울기 α", v: f.alpha?.toFixed(2), d: delta("alpha", 2), p: tailNote },
     { name: "분석한 단지", v: f.n != null ? `${f.n.toLocaleString()}곳` : null, d: "", p: "그달 거래된 단지마다 평균 평당가격을 하나씩 썼어요." },
   ];
   $("#metrics").replaceChildren(...items.map(it => {
@@ -585,7 +585,7 @@ function renderCall(path, data) {
 const SERIES = [
   { key: "sigma", name: "가격 퍼짐 σ", fmt: v => v.toFixed(3) },
   { key: "gini", name: "지니계수", fmt: v => v.toFixed(3) },
-  { key: "alpha", name: "꼬리 지수 α", fmt: v => v.toFixed(2) },
+  { key: "alpha", name: "꼬리 기울기 α", fmt: v => v.toFixed(2) },
 ];
 const SERIES_GU = [
   { key: "gini", name: "지니계수", fmt: v => v.toFixed(3) },

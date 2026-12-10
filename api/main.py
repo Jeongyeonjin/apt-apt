@@ -38,8 +38,9 @@ class Fit(BaseModel):
     sigma: float | None = Field(description="가격 퍼짐: 하위 95% log-normal의 σ. 클수록 단지 간 가격 차이가 큼 [서울 전체만]")
     mu: float | None = Field(description="하위 95% log-normal의 μ [서울 전체만]")
     gini: float | None = Field(description="지니계수. 0이면 모든 단지 가격이 같고 1에 가까울수록 불평등")
-    alpha: float | None = Field(description="꼬리 지수: 상위 5% power-law 기울기(히스토그램 OLS). 작을수록 초고가 단지가 많음 [서울 전체만]")
-    alpha_mle: float | None = Field(description="같은 꼬리의 MLE 지수 (비교용) [서울 전체만]")
+    alpha: float | None = Field(description="꼬리 기울기: 상위 5%부터 최대우도로 잰 α. 작을수록 초고가 단지가 많음 [서울 전체만]")
+    alpha_se: float | None = Field(description="alpha의 표준오차. 95% 구간은 ±1.96배 [서울 전체만]")
+    alpha_ols: float | None = Field(description="예전 방식(히스토그램 최소제곱) α, 비교용 [서울 전체만]")
     lr_r: float | None = Field(description="꼬리 비교 로그우도비. 양수면 power-law, 음수면 log-normal 쪽 [서울 전체만]")
     lr_p: float | None = Field(description="로그우도비 검정 p값 [서울 전체만]")
 

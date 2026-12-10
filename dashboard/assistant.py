@@ -29,7 +29,7 @@ USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache
 
 REGIONS = ["서울", *config.SEOUL_GU.values()]
 ALIASES = {"서울시": "서울", "서울특별시": "서울", "서울전체": "서울"}
-TREND_KEYS = ("ym", "n", "median_price", "tail_start", "sigma", "gini", "alpha", "alpha_mle")
+TREND_KEYS = ("ym", "n", "median_price", "tail_start", "sigma", "gini", "alpha", "alpha_se")
 
 REFUSAL_TEXT = ("이 질문에는 답할 수 없습니다. 이 대시보드 데이터로 볼 수 있는 질문"
                 "(지역·기간별 가격, 대책 시행 전후 비교)을 해 주세요.")
@@ -165,8 +165,8 @@ def make_tools(api_base, trace, on_step=None):
         """한 달의 단지 가격 분포 지표.
 
         n(단지 수), gini(지니계수), tail_start(상위 5% 경계, 만원/평)는 서울·구 모두 있다.
-        median_price(대표가격 = 하위 95% log-normal 중앙값, 만원/평), sigma(가격 퍼짐), alpha(꼬리 지수, 히스토그램 OLS),
-        alpha_mle, lr_r·lr_p(꼬리 log-normal 대비 power-law 로그우도비)는 서울 전체만 있고 구는 null이다.
+        median_price(대표가격 = 하위 95% log-normal 중앙값, 만원/평), sigma(가격 퍼짐), alpha(꼬리 기울기, 상위 5%부터
+        최대우도, 작을수록 꼬리가 두꺼움), alpha_se(그 표준오차), alpha_ols(예전 방식, 비교용), lr_r·lr_p(꼬리 log-normal 대비 power-law 로그우도비)는 서울 전체만 있고 구는 null이다.
 
         Args:
             region: '서울' 또는 구 이름 (예: '강남구').
@@ -178,7 +178,7 @@ def make_tools(api_base, trace, on_step=None):
 
     @beta_tool
     def get_trend(region: str, start: str = "", end: str = "") -> str:
-        """월별 분포 지표 추이. 각 달의 필드는 get_fit과 같다(ym, n, median_price, tail_start, sigma, gini, alpha, alpha_mle).
+        """월별 분포 지표 추이. 각 달의 필드는 get_fit과 같다(ym, n, median_price, tail_start, sigma, gini, alpha, alpha_se).
 
         기간이 길면 결과가 크므로 필요한 기간만 조회한다.
 

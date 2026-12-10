@@ -12,7 +12,7 @@ from .jobs import month_add
 NAMES = {config.SEOUL: "서울 전체", **config.SEOUL_GU}
 CODES = {v: k for k, v in NAMES.items()} | {"서울": config.SEOUL}
 FIELDS = {"n": "n", "gini": "gini", "sigma": "ln_sigma", "mu": "ln_mu",
-          "alpha": "ols_alpha", "alpha_mle": "pl_alpha", "tail_start": "pl_xmin",
+          "alpha": "pl_alpha", "alpha_se": "pl_alpha_se", "alpha_ols": "ols_alpha", "tail_start": "pl_xmin",
           "lr_r": "lr_r", "lr_p": "lr_p"}
 
 
