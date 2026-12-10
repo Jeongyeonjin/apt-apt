@@ -469,6 +469,33 @@ def fig_cutoff(T, path, years=(2011, 2018, 2025)):
     plt.close(fig)
 
 
+def fig_months(csv, monthly_csv, path, k=4):
+    """서울 전체 월별 log-normal이 검정을 통과한 달 k개: log 가격 히스토그램 + 피팅한 log-normal."""
+    plt = _plt()
+    mo = pd.read_csv(monthly_csv).sort_values("ks_p", ascending=False).head(k).sort_values("ym")
+    m = pd.read_csv(csv, usecols=["ym", "ppp"])
+    fig, axes = plt.subplots(1, k, figsize=(3.6 * k, 3.4), sharey=True)
+    for ax, r in zip(axes, mo.itertuples()):
+        lx = np.log(m[m.ym == r.ym].ppp.values)
+        mu, sd = lx.mean(), lx.std()
+        ax.hist(lx, bins=40, density=True, color="#cbd5e0", edgecolor="white")
+        g = np.linspace(lx.min(), lx.max(), 200)
+        ax.plot(g, stats.norm.pdf(g, mu, sd), color="#2b6cb0", lw=2)
+        ticks = [1000, 2000, 4000, 8000, 16000]
+        ax.set_xticks([np.log(t) for t in ticks if lx.min() <= np.log(t) <= lx.max()])
+        ax.set_xticklabels([f"{t:,}" for t in ticks if lx.min() <= np.log(t) <= lx.max()])
+        y, mth = r.ym.split("-")
+        ax.set_title(f"{y}년 {int(mth)}월", loc="left", fontweight="bold")
+        ax.text(0.97, 0.95, f"단지 {len(lx):,}곳, p = {r.ks_p:.2f}", transform=ax.transAxes, ha="right", va="top", fontsize=9, color="#555")
+        ax.set_xlabel("단지 평당가격 (만원, log 축)")
+        ax.set_yticks([])
+        ax.spines[["top", "right", "left"]].set_visible(False)
+    fig.text(0.01, 0.01, "회색 = 실제 단지, 파란 선 = log-normal. p는 KS 검정(Lilliefors 방식), 0.1 이상이면 통과.", fontsize=8.5, color="#555")
+    plt.tight_layout(rect=(0, 0.05, 1, 1))
+    plt.savefig(path, dpi=140)
+    plt.close(fig)
+
+
 # ---------------------------------------------------------------- 실행
 
 def main(csv, out):
@@ -487,6 +514,9 @@ def main(csv, out):
     fig_regions(y, C, os.path.join(out, "fig_c_regions.png"))
     fig_residual(R, os.path.join(out, "fig_d_residual.png"))
     fig_cutoff(T, os.path.join(out, "fig_e_cutoff.png"))
+    monthly = os.path.join(HERE, "lognormal_full_fit", "monthly.csv")  # lognormal_full_fit.py 결과
+    if os.path.exists(monthly):
+        fig_months(csv, monthly, os.path.join(out, "fig_a_months.png"))
     pd.set_option("display.width", 200)
     print(R.round(3).to_string(index=False))
     print(D.round(2).to_string(index=False))
