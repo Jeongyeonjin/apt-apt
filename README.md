@@ -120,6 +120,11 @@ GET /fit/서울/2026-10
 원래 Claude API로 붙이려고 했는데 키 없이 돌려보려고 로컬 모델로 바꿨음. Ollama + `qwen3.5:4b`, 집 PC GTX 1660 SUPER(6GB)에서 질문 하나에 10초 정도.
 Claude 쪽 코드도 지우진 않았음 (`.env`에 `ANTHROPIC_API_KEY` 넣으면 탭에 모델 고르는 버튼 생김). 키가 없어서 Claude로는 아직 안 돌려봄.
 
+숫자 지어내는지 50문항으로 따로 잼. 정확도 72% → 80%(지시문 고친 뒤), 안 본 단순 조회 15개는 40% → 87%. 4B 모델이라 큰 숫자 한글로 풀어 쓰다 망가뜨리는 문제는 아직 남음.
+
+<details>
+<summary>자세히: 도구·답 규칙, 평가 방법, 돌려보면서 고친 것, 남은 문제</summary>
+
 - 도구 6개: `list_regions` `get_fit` `get_trend` `get_percentiles` `list_policies` `compare_policy`. 다 위 API 호출하는 거
 - 답 규칙 (시스템 프롬프트, [assistant.py](dashboard/assistant.py))
   - 숫자는 도구가 준 값 그대로 쓰거나, 답에 같이 적은 두 값으로 한 번 계산한 것(차이·비율·변화율)만
@@ -203,6 +208,8 @@ LLM이 그럴듯하게 틀리는 게 제일 위험하다고 봐서, 숫자가 �
 실행: Docker의 api, ollama 띄운 상태에서 `python analysis/llm_eval/run_eval.py --today 2026-12 --runs 3`.
 새 15문항은 `python analysis/llm_eval/build_questions.py --today 2026-12 --set holdout` 하고 `run_eval.py`에 `--questions analysis/llm_eval/questions_holdout.jsonl`.
 Claude랑 비교하려면 `--backend claude` (비용 나감).
+
+</details>
 
 ## 데이터
 
